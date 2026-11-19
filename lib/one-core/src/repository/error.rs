@@ -8,6 +8,7 @@ use crate::error::{ErrorCode, ErrorCodeMixin, NestedError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityKind {
+    Blob,
     Certificate,
     Credential,
     CredentialByClaim,
@@ -106,6 +107,8 @@ impl ErrorCodeMixin for DataLayerError {
 impl EntityKind {
     pub fn error_code(&self) -> ErrorCode {
         match self {
+            // blobs belong to other entities, a missing one is an inconsistency
+            Self::Blob => ErrorCode::BR_0000,
             Self::Certificate => ErrorCode::BR_0223,
             Self::Credential | Self::CredentialByClaim => ErrorCode::BR_0001,
             Self::CredentialSchema | Self::CredentialSchemaFormat => ErrorCode::BR_0006,

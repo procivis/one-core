@@ -293,6 +293,9 @@ impl OneCore {
             certificate_validator.clone(),
         )?;
 
+        let blob_storage_provider =
+            blob_storage_provider_from_config(&mut config, data_provider.get_blob_repository())?;
+
         let revocation_method_provider = revocation_method_provider_from_config(
             &mut config,
             core_base_url.clone(),
@@ -303,6 +306,7 @@ impl OneCore {
             did_method_provider.clone(),
             data_provider.get_tx_manager(),
             data_provider.get_revocation_list_repository(),
+            blob_storage_provider.clone(),
             data_provider.get_remote_entity_cache_repository(),
             data_provider.get_managed_instance_repository(),
             data_provider.get_identifier_repository(),
@@ -360,9 +364,6 @@ impl OneCore {
             &mut config,
             Arc::new(CscClientImpl::new(client.clone())),
         )?;
-
-        let blob_storage_provider =
-            blob_storage_provider_from_config(&mut config, data_provider.get_blob_repository())?;
 
         let identifier_creator = Arc::new(IdentifierCreatorProto::new(
             did_method_provider.clone(),
@@ -694,6 +695,7 @@ impl OneCore {
             ),
             revocation_list_service: RevocationListService::new(
                 data_provider.get_revocation_list_repository(),
+                blob_storage_provider.clone(),
                 revocation_method_provider.clone(),
                 config.clone(),
             ),

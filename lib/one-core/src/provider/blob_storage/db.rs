@@ -59,6 +59,14 @@ impl BlobStorage for RepositoryBlobStorage {
             .error_while("deleting blobs")?)
     }
 
+    async fn lock(&self, ids: &[BlobId]) -> Result<(), BlobStorageError> {
+        Ok(self
+            .blob_repository
+            .lock(ids)
+            .await
+            .error_while("locking blobs")?)
+    }
+
     fn config_type(&self) -> BlobStorageType {
         BlobStorageType::Db
     }

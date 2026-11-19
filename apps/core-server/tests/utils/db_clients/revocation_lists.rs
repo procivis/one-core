@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use one_core::model::blob::{Blob, BlobType};
 use one_core::model::certificate::Certificate;
 use one_core::model::identifier::Identifier;
 use one_core::model::list_filter::ListFilterValue;
@@ -9,16 +10,18 @@ use one_core::model::revocation_list::{
     RevocationListEntryState, RevocationListPurpose, StatusListCredentialFormat,
     UpdateRevocationListEntryId, UpdateRevocationListEntryRequest,
 };
+use one_core::repository::blob_repository::BlobRepository;
 use one_core::repository::revocation_list_repository::RevocationListRepository;
 use one_dto_mapper::convert_inner;
 use shared_types::{
-    CredentialId, IdentifierId, RevocationListEntryId, RevocationListId, RevocationMethodId,
+    BlobId, CredentialId, IdentifierId, RevocationListEntryId, RevocationListId, RevocationMethodId,
 };
 use sql_data_provider::test_utilities::get_dummy_date;
 use time::OffsetDateTime;
 
 pub struct RevocationListsDB {
     repository: Arc<dyn RevocationListRepository>,
+    blob_repository: Arc<dyn BlobRepository>,
 }
 
 #[derive(Debug, Default)]
@@ -36,8 +39,14 @@ pub struct TestingRevocationListParams {
 }
 
 impl RevocationListsDB {
-    pub fn new(repository: Arc<dyn RevocationListRepository>) -> Self {
-        Self { repository }
+    pub fn new(
+        repository: Arc<dyn RevocationListRepository>,
+        blob_repository: Arc<dyn BlobRepository>,
+    ) -> Self {
+        Self {
+            repository,
+            blob_repository,
+        }
     }
 
     pub async fn create(
@@ -46,12 +55,26 @@ impl RevocationListsDB {
         params: Option<TestingRevocationListParams>,
     ) -> RevocationList {
         let params = params.unwrap_or_default();
+        let created_date = params.created_date.unwrap_or(get_dummy_date());
+        let last_modified = params.last_modified.unwrap_or(get_dummy_date());
+
+        let formatted_list_blob_id = BlobId::new();
+        self.blob_repository
+            .create(Blob {
+                id: formatted_list_blob_id,
+                created_date,
+                last_modified,
+                value: params.formatted_list.unwrap_or_default(),
+                r#type: BlobType::RevocationList,
+            })
+            .await
+            .unwrap();
 
         let revocation_list = RevocationList {
             id: params.id.unwrap_or(RevocationListId::new()),
-            created_date: params.created_date.unwrap_or(get_dummy_date()),
-            last_modified: params.last_modified.unwrap_or(get_dummy_date()),
-            formatted_list: params.formatted_list.unwrap_or_default(),
+            created_date,
+            last_modified,
+            formatted_list_blob_id,
             purpose: params.purpose.unwrap_or(RevocationListPurpose::Revocation),
             issuer_identifier: issuer_identifier.into(),
             format: params.format.unwrap_or(StatusListCredentialFormat::Jwt),
@@ -71,6 +94,16 @@ impl RevocationListsDB {
 
     pub async fn get(&self, id: RevocationListId) -> RevocationList {
         self.repository.get_revocation_list(&id).await.unwrap()
+    }
+
+    /// The published content of the list, `last_modified` is when it was last published
+    pub async fn get_formatted_list(&self, id: RevocationListId) -> Blob {
+        let list = self.get(id).await;
+        self.blob_repository
+            .get(&list.formatted_list_blob_id)
+            .await
+            .unwrap()
+            .unwrap()
     }
 
     pub async fn get_latest_list_by_issuer(

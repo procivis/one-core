@@ -5,10 +5,12 @@ use flate2::write::GzEncoder;
 use shared_types::RevocationListId;
 
 use crate::error::ContextWithErrorCode;
+use crate::model::blob::{Blob, BlobType, UpdateBlobRequest};
 use crate::model::revocation_list::{
     RevocationList, RevocationListEntityId, UpdateRevocationListEntryId,
     UpdateRevocationListEntryRequest,
 };
+use crate::provider::blob_storage::BlobStorage;
 use crate::provider::revocation::error::RevocationError;
 use crate::provider::revocation::model::RevocationState;
 use crate::repository::revocation_list_repository::RevocationListRepository;
@@ -45,15 +47,133 @@ pub(super) fn status_purpose_to_revocation_state(
     }
 }
 
+/// A list not stored yet, with its initial formatted content.
+#[derive(Clone)]
+pub(super) struct NewRevocationList {
+    pub list: RevocationList,
+    pub formatted_list: Vec<u8>,
+}
+
+/// Stores a new list together with the blob holding its formatted content. Call this inside a
+/// transaction, so that neither is stored without the other.
+pub(super) async fn create_revocation_list(
+    revocation_list_repository: &dyn RevocationListRepository,
+    blob_storage: &dyn BlobStorage,
+    new_list: NewRevocationList,
+) -> Result<RevocationListId, RevocationError> {
+    let NewRevocationList {
+        list,
+        formatted_list,
+    } = new_list;
+    blob_storage
+        .create(Blob {
+            id: list.formatted_list_blob_id,
+            created_date: list.created_date,
+            last_modified: list.last_modified,
+            value: formatted_list,
+            r#type: BlobType::RevocationList,
+        })
+        .await
+        .error_while("creating revocation list blob")?;
+    Ok(revocation_list_repository
+        .create_revocation_list(list)
+        .await
+        .error_while("creating revocation list")?)
+}
+
+/// Returns the blob holding the formatted content of the list. Its `last_modified` is when the
+/// list was last published.
+pub(super) async fn get_formatted_list(
+    blob_storage: &dyn BlobStorage,
+    list: &RevocationList,
+) -> Result<Blob, RevocationError> {
+    blob_storage
+        .get(&list.formatted_list_blob_id)
+        .await
+        .error_while("getting revocation list blob")?
+        .ok_or_else(|| {
+            RevocationError::MappingError(format!(
+                "Formatted list blob {} of revocation list {} not found",
+                list.formatted_list_blob_id, list.id
+            ))
+        })
+}
+
+/// Locks the publication of the given lists until the end of the transaction and returns the
+/// lists, ordered by id.
+///
+/// Take this lock before reading the entries or the formatted content of a list to re-render it,
+/// so that concurrent changes to the same list are serialized and none of them is lost. Only the
+/// formatted list blobs get locked, so adding entries to a locked list does not wait for the lock.
+///
+/// The lists themselves are read before taking the lock: their rows only ever change by
+/// [`store_formatted_list`] storing parameters derived from the configuration where none were
+/// stored before, which concurrent publishers derive alike.
+pub(super) async fn lock_revocation_lists(
+    revocation_list_repository: &dyn RevocationListRepository,
+    blob_storage: &dyn BlobStorage,
+    ids: &[RevocationListId],
+) -> Result<Vec<RevocationList>, RevocationError> {
+    let lists = revocation_list_repository
+        .get_revocation_lists(ids)
+        .await
+        .error_while("getting revocation lists")?;
+
+    let blob_ids: Vec<_> = lists
+        .iter()
+        .map(|list| list.formatted_list_blob_id)
+        .collect();
+    blob_storage
+        .lock(&blob_ids)
+        .await
+        .error_while("locking revocation lists")?;
+
+    Ok(lists)
+}
+
+/// Stores the re-rendered content of a list, along with the method specific parameters it was
+/// rendered with. Call this while holding the lock of [`lock_revocation_lists`].
+///
+/// The parameters are only written if they changed: that locks the list row, which makes adding
+/// entries to the list wait until the end of the transaction.
+pub(super) async fn store_formatted_list(
+    revocation_list_repository: &dyn RevocationListRepository,
+    blob_storage: &dyn BlobStorage,
+    list: &RevocationList,
+    formatted_list: Vec<u8>,
+    params: Option<Vec<u8>>,
+) -> Result<(), RevocationError> {
+    blob_storage
+        .update(
+            &list.formatted_list_blob_id,
+            UpdateBlobRequest {
+                value: Some(formatted_list),
+            },
+        )
+        .await
+        .error_while("updating revocation list blob")?;
+
+    if let Some(params) = params
+        && list.params.as_ref() != Some(&params)
+    {
+        revocation_list_repository
+            .update_params(&list.id, params)
+            .await
+            .error_while("updating revocation list params")?;
+    }
+    Ok(())
+}
+
 /// Sets the state of the given entries and returns every list containing at least one of them,
 /// each list once, ordered by id, so that the caller can republish them.
 ///
-/// The affected lists are locked before any entry changes, and stay locked until the end of the
-/// transaction. Call this inside a transaction and re-render the returned lists within it.
-/// Otherwise two concurrent changes on the same list can each render the list without the
-/// other's change, and the one saved last drops it from the published list.
+/// The affected lists are locked (see [`lock_revocation_lists`]) before any entry changes, and
+/// stay locked until the end of the transaction. Call this inside a transaction and re-render the
+/// returned lists within it. Otherwise two concurrent changes on the same list can each render
+/// the list without the other's change, and the one saved last drops it from the published list.
 pub(super) async fn update_entries_state(
     revocation_list_repository: &dyn RevocationListRepository,
+    blob_storage: &dyn BlobStorage,
     entries: Vec<UpdateRevocationListEntryId>,
     new_state: RevocationState,
 ) -> Result<Vec<RevocationList>, RevocationError> {
@@ -83,12 +203,9 @@ pub(super) async fn update_entries_state(
     list_ids.sort();
     list_ids.dedup();
 
-    // Read the lists only once they are locked: the entries and the stored list (e.g. the
-    // previous CRL number) must reflect every change committed before this one.
-    let lists = revocation_list_repository
-        .lock_revocation_lists(&list_ids)
-        .await
-        .error_while("locking revocation lists")?;
+    // The entries and the formatted lists (e.g. the previous CRL number) are read only once the
+    // lists are locked, so they reflect every change committed before this one.
+    let lists = lock_revocation_lists(revocation_list_repository, blob_storage, &list_ids).await?;
 
     for entry in entries {
         revocation_list_repository
@@ -109,22 +226,29 @@ pub(super) async fn update_entries_state(
 mod test {
     use mockall::Sequence;
     use mockall::predicate::eq;
-    use shared_types::{CredentialId, RevocationListEntryId, RevocationListId};
+    use shared_types::{BlobId, CredentialId, RevocationListEntryId, RevocationListId};
     use similar_asserts::assert_eq;
+    use uuid::Uuid;
 
     use super::*;
     use crate::model::revocation_list::{
         RevocationListEntryState, RevocationListPurpose, StatusListCredentialFormat,
     };
+    use crate::provider::blob_storage::MockBlobStorage;
     use crate::repository::revocation_list_repository::MockRevocationListRepository;
     use crate::service::test_utilities::dummy_identifier;
+
+    /// The blob id is derived from the list id, so it is known to both
+    fn blob_id(list_id: RevocationListId) -> BlobId {
+        BlobId::from(Uuid::from(list_id))
+    }
 
     fn dummy_list(id: RevocationListId) -> RevocationList {
         RevocationList {
             id,
             created_date: crate::clock::now_utc(),
             last_modified: crate::clock::now_utc(),
-            formatted_list: vec![],
+            formatted_list_blob_id: blob_id(id),
             format: StatusListCredentialFormat::Jwt,
             r#type: "TOKENSTATUSLIST".into(),
             purpose: RevocationListPurpose::Revocation,
@@ -158,7 +282,7 @@ mod test {
         let mut sorted_ids = vec![list_1, list_2, list_3];
         sorted_ids.sort();
         repository
-            .expect_lock_revocation_lists()
+            .expect_get_revocation_lists()
             .once()
             .in_sequence(&mut seq)
             .withf({
@@ -166,6 +290,16 @@ mod test {
                 move |ids| ids == sorted_ids.as_slice()
             })
             .return_once(|ids| Ok(ids.iter().copied().map(dummy_list).collect()));
+        let mut blob_storage = MockBlobStorage::new();
+        blob_storage
+            .expect_lock()
+            .once()
+            .in_sequence(&mut seq)
+            .withf({
+                let blob_ids: Vec<_> = sorted_ids.iter().copied().map(blob_id).collect();
+                move |ids| ids == blob_ids.as_slice()
+            })
+            .return_once(|_| Ok(()));
         repository
             .expect_update_entry()
             .times(3)
@@ -181,6 +315,7 @@ mod test {
 
         let lists = update_entries_state(
             &repository,
+            &blob_storage,
             vec![
                 UpdateRevocationListEntryId::Credential(credential_id),
                 UpdateRevocationListEntryId::Index(list_1, 5),
@@ -195,5 +330,52 @@ mod test {
             lists.iter().map(|list| list.id).collect::<Vec<_>>(),
             sorted_ids
         );
+    }
+
+    #[tokio::test]
+    async fn test_store_formatted_list_keeps_unchanged_params() {
+        let list = RevocationList {
+            params: Some(vec![1]),
+            ..dummy_list(RevocationListId::new())
+        };
+
+        let mut blob_storage = MockBlobStorage::new();
+        blob_storage
+            .expect_update()
+            .once()
+            .with(
+                eq(list.formatted_list_blob_id),
+                eq(UpdateBlobRequest {
+                    value: Some(vec![2]),
+                }),
+            )
+            .return_once(|_, _| Ok(()));
+        // no update_params expected: that would lock the list row
+        let repository = MockRevocationListRepository::new();
+
+        store_formatted_list(&repository, &blob_storage, &list, vec![2], Some(vec![1]))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_store_formatted_list_stores_changed_params() {
+        let list = dummy_list(RevocationListId::new());
+
+        let mut blob_storage = MockBlobStorage::new();
+        blob_storage
+            .expect_update()
+            .once()
+            .return_once(|_, _| Ok(()));
+        let mut repository = MockRevocationListRepository::new();
+        repository
+            .expect_update_params()
+            .once()
+            .with(eq(list.id), eq(vec![1]))
+            .return_once(|_, _| Ok(()));
+
+        store_formatted_list(&repository, &blob_storage, &list, vec![2], Some(vec![1]))
+            .await
+            .unwrap();
     }
 }

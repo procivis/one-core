@@ -9,7 +9,8 @@ use proc_macros::Provider;
 use resolver::{StatusListCacheEntry, StatusListResolver};
 use serde::{Deserialize, Serialize};
 use shared_types::{
-    RevocationListEntryId, RevocationListId, RevocationMethodId, SerializedCredential, SignerId,
+    BlobId, RevocationListEntryId, RevocationListId, RevocationMethodId, SerializedCredential,
+    SignerId,
 };
 use util::w3c_status_check;
 
@@ -22,8 +23,11 @@ use super::model::{
     RevocationState,
 };
 use super::status_list::{StatusListSizeParams, add_entry_to_status_list};
-use super::utils::{status_purpose_to_revocation_state, update_entries_state};
-use crate::config::core_config::{KeyAlgorithmType, RevocationType};
+use super::utils::{
+    NewRevocationList, status_purpose_to_revocation_state, store_formatted_list,
+    update_entries_state,
+};
+use crate::config::core_config::{BlobStorageType, KeyAlgorithmType, RevocationType};
 use crate::error::ContextWithErrorCode;
 use crate::model::certificate::Certificate;
 use crate::model::credential::Credential;
@@ -41,6 +45,8 @@ use crate::proto::certificate_validator::CertificateValidator;
 use crate::proto::http_client::HttpClient;
 use crate::proto::key_verification::KeyVerification;
 use crate::proto::transaction_manager::TransactionManager;
+use crate::provider::blob_storage::BlobStorage;
+use crate::provider::blob_storage::provider::BlobStorageProvider;
 use crate::provider::credential_formatter::CredentialFormatter;
 use crate::provider::credential_formatter::model::{
     CredentialStatus, IdentifierDetails, W3CCredentialStatus,
@@ -93,6 +99,7 @@ pub struct BitstringStatusList {
     formatter_provider: Arc<dyn CredentialFormatterProvider>,
     certificate_validator: Arc<dyn CertificateValidator>,
     revocation_list_repository: Arc<dyn RevocationListRepository>,
+    blob_storage_provider: Arc<dyn BlobStorageProvider>,
     transaction_manager: Arc<dyn TransactionManager>,
     resolver: Arc<StatusListResolver>,
     params: Params,
@@ -110,6 +117,7 @@ impl BitstringStatusList {
         formatter_provider: Arc<dyn CredentialFormatterProvider>,
         certificate_validator: Arc<dyn CertificateValidator>,
         revocation_list_repository: Arc<dyn RevocationListRepository>,
+        blob_storage_provider: Arc<dyn BlobStorageProvider>,
         transaction_manager: Arc<dyn TransactionManager>,
         client: Arc<dyn HttpClient>,
         params: serde_json::Value,
@@ -130,6 +138,7 @@ impl BitstringStatusList {
             formatter_provider,
             certificate_validator,
             revocation_list_repository,
+            blob_storage_provider,
             transaction_manager,
             resolver: Arc::new(StatusListResolver::new(client)),
             params,
@@ -200,18 +209,24 @@ impl RevocationMethod for BitstringStatusList {
             RevocationListPurpose::Suspension
         };
 
+        let blob_storage = self.blob_storage()?;
         self.transaction_manager
             .tx(async move {
-                let lists =
-                    update_entries_state(&*self.revocation_list_repository, entries, new_state)
-                        .await?;
+                let lists = update_entries_state(
+                    &*self.revocation_list_repository,
+                    &*blob_storage,
+                    entries,
+                    new_state,
+                )
+                .await?;
 
                 for list in lists.iter().filter(|list| {
                     list.purpose == purpose
                         || list.purpose == RevocationListPurpose::RevocationAndSuspension
                 }) {
                     let issuer_identifier = list.issuer_identifier.as_ref().await?;
-                    self.publish_list(list, &issuer_identifier, purpose).await?;
+                    self.publish_list(&*blob_storage, list, &issuer_identifier, purpose)
+                        .await?;
                 }
                 Ok::<_, RevocationError>(())
             }
@@ -391,6 +406,7 @@ impl BitstringStatusList {
             &self.config_id,
             self.transaction_manager.as_ref(),
             self.revocation_list_repository.as_ref(),
+            &*self.blob_storage()?,
             async || self.prepare_empty_list(issuer_identifier, purpose).await,
             |list| Ok(self.get_list_size_params(list)),
         )
@@ -406,7 +422,7 @@ impl BitstringStatusList {
         &self,
         issuer_identifier: &Identifier,
         purpose: RevocationListPurpose,
-    ) -> Result<RevocationList, RevocationError> {
+    ) -> Result<NewRevocationList, RevocationError> {
         let revocation_list_id = RevocationListId::new();
         let formatted_list = format_status_list_credential(
             &revocation_list_id,
@@ -422,19 +438,29 @@ impl BitstringStatusList {
 
         let params = serde_json::to_vec(&self.params.size)?;
 
-        Ok(RevocationList {
-            id: revocation_list_id,
-            created_date: crate::clock::now_utc(),
-            last_modified: crate::clock::now_utc(),
+        let now = crate::clock::now_utc();
+        Ok(NewRevocationList {
+            list: RevocationList {
+                id: revocation_list_id,
+                created_date: now,
+                last_modified: now,
+                formatted_list_blob_id: BlobId::new(),
+                format: self.params.format,
+                r#type: self.config_id.to_owned(),
+                purpose,
+                issuer_identifier: issuer_identifier.to_owned().into(),
+                issuer_certificate: None,
+                sequence_number: 0,
+                params: Some(params),
+            },
             formatted_list,
-            format: self.params.format,
-            r#type: self.config_id.to_owned(),
-            purpose,
-            issuer_identifier: issuer_identifier.to_owned().into(),
-            issuer_certificate: None,
-            sequence_number: 0,
-            params: Some(params),
         })
+    }
+
+    fn blob_storage(&self) -> Result<Arc<dyn BlobStorage>, RevocationError> {
+        Ok(self
+            .blob_storage_provider
+            .get_blob_storage(BlobStorageType::Db)?)
     }
 
     fn get_list_size_params(&self, list: &RevocationList) -> ListSizeParams {
@@ -453,6 +479,7 @@ impl BitstringStatusList {
 
     async fn publish_list(
         &self,
+        blob_storage: &dyn BlobStorage,
         list: &RevocationList,
         issuer_identifier: &Identifier,
         purpose: RevocationListPurpose,
@@ -494,10 +521,14 @@ impl BitstringStatusList {
         .await?;
 
         let params = Some(serde_json::to_vec(&size_params)?);
-        self.revocation_list_repository
-            .update_formatted_list(&list.id, formatted_list, params)
-            .await
-            .error_while("updating revocation list")?;
+        store_formatted_list(
+            &*self.revocation_list_repository,
+            blob_storage,
+            list,
+            formatted_list,
+            params,
+        )
+        .await?;
 
         Ok(())
     }

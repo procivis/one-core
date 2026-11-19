@@ -1,5 +1,6 @@
 use one_core::model::blob::{Blob, BlobType, UpdateBlobRequest};
 use one_core::repository::blob_repository::BlobRepository;
+use one_core::repository::error::{DataLayerError, EntityKind};
 use sea_orm::{DatabaseConnection, EntityTrait};
 use shared_types::BlobId;
 use similar_asserts::assert_eq;
@@ -124,6 +125,42 @@ async fn test_delete_blob() {
             .len(),
         0
     );
+}
+
+#[tokio::test]
+async fn test_lock_blobs() {
+    // given
+    let setup = setup().await;
+    let ids = [BlobId::new(), BlobId::new()];
+    for id in ids {
+        insert_blob(&setup.db, &dummy_blob(id)).await;
+    }
+
+    // when
+    let result = setup.provider.lock(&ids).await;
+
+    // then
+    assert!(result.is_ok());
+}
+
+#[tokio::test]
+async fn test_lock_blobs_fails_for_missing_blob() {
+    // given
+    let setup = setup().await;
+    let id = BlobId::new();
+    insert_blob(&setup.db, &dummy_blob(id)).await;
+
+    // when
+    let result = setup.provider.lock(&[id, BlobId::new()]).await;
+
+    // then
+    assert!(matches!(
+        result,
+        Err(DataLayerError::EntityNotFound {
+            kind: EntityKind::Blob,
+            ..
+        })
+    ));
 }
 
 fn dummy_blob(id: BlobId) -> Blob {

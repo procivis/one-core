@@ -3,7 +3,7 @@ use std::ops::{Bound, RangeBounds};
 use proc_macros::Model;
 use serde::{Deserialize, Serialize};
 use shared_types::{
-    CredentialId, ManagedInstanceAttestationId, RevocationListEntryId, RevocationListId,
+    BlobId, CredentialId, ManagedInstanceAttestationId, RevocationListEntryId, RevocationListId,
     RevocationMethodId, SignerId,
 };
 use standardized_types::x509::CertificateSerial;
@@ -23,8 +23,11 @@ pub struct RevocationList {
     #[model(id)]
     pub id: RevocationListId,
     pub created_date: OffsetDateTime,
+    /// Last change of the list itself, not of its published content: that is the
+    /// `last_modified` of the formatted list blob.
     pub last_modified: OffsetDateTime,
-    pub formatted_list: Vec<u8>,
+    /// The published (formatted) list, kept in the blob storage.
+    pub formatted_list_blob_id: BlobId,
     pub format: StatusListCredentialFormat,
     pub r#type: RevocationMethodId,
     pub purpose: RevocationListPurpose,

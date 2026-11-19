@@ -757,12 +757,14 @@ pub async fn insert_revocation_list(
 ) -> Result<RevocationListId, DbErr> {
     let id = RevocationListId::new();
     let now = one_core::clock::now_utc();
+    let formatted_list_blob_id =
+        insert_blob_to_database(database, None, BlobType::RevocationList, None).await?;
 
     let _model = revocation_list::ActiveModel {
         id: Set(id),
         created_date: Set(now),
         last_modified: Set(now),
-        formatted_list: Set(vec![]),
+        formatted_list_blob_id: Set(formatted_list_blob_id),
         purpose: Set(purpose),
         format: Set(format),
         r#type: Set(r#type),

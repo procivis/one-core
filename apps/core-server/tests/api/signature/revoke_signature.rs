@@ -46,7 +46,12 @@ async fn test_revoke_wrprc_success() {
             .await
             .unwrap();
         let entries = context.db.revocation_lists.get_entries(list.id).await;
-        (list, entries)
+        let formatted_list = context
+            .db
+            .revocation_lists
+            .get_formatted_list(list.id)
+            .await;
+        (formatted_list, entries)
     };
     let (list_before, entries_before) = fetch_revocation_info().await;
 
@@ -61,7 +66,7 @@ async fn test_revoke_wrprc_success() {
     assert_eq!(entries_before[0].state, RevocationListEntryState::Active);
     assert_eq!(entries_after[0].state, RevocationListEntryState::Revoked);
 
-    assert_ne!(list_before.formatted_list, list_after.formatted_list);
+    assert_ne!(list_before.value, list_after.value);
     assert!(list_after.last_modified > list_before.last_modified);
 }
 

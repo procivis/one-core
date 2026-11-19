@@ -10,7 +10,7 @@ async fn test_db_schema_revocation_list() {
         "id",
         "created_date",
         "last_modified",
-        "formatted_list",
+        "formatted_list_blob_id",
         "purpose",
         "format",
         "type",
@@ -53,10 +53,15 @@ async fn test_db_schema_revocation_list() {
         .nullable(false)
         .default(None);
     revocation_list
-        .column("formatted_list")
-        .r#type(ColumnType::Blob)
+        .column("formatted_list_blob_id")
+        .r#type(ColumnType::Uuid)
         .nullable(false)
-        .default(None);
+        .default(None)
+        .foreign_key(
+            "fk_revocation_list_formatted_list_blob_id",
+            "blob_storage",
+            "id",
+        );
     revocation_list
         .column("purpose")
         .r#type(ColumnType::String(None))
@@ -133,6 +138,11 @@ async fn test_db_schema_revocation_list_entry() {
             "index-RevocationList-Serial-Unique",
             true,
             &["revocation_list_id", "serial"],
+        )
+        .index(
+            "index-RevocationListEntry-RevocationListId-State",
+            false,
+            &["revocation_list_id", "state"],
         );
     revocation_list_entry
         .column("id")

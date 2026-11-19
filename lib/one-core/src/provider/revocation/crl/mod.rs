@@ -8,13 +8,19 @@ use num_traits::ToPrimitive;
 use proc_macros::Provider;
 use serde::{Deserialize, Serialize};
 use serde_with::DurationSeconds;
-use shared_types::{RevocationListEntryId, RevocationListId, RevocationMethodId, SignerId};
+use shared_types::{BlobId, RevocationListEntryId, RevocationListId, RevocationMethodId, SignerId};
 use standardized_types::x509::CertificateSerial;
 use time::OffsetDateTime;
 
 use super::model::{CredentialRevocationInfo, Operation, ReservedEntries};
+use super::utils::{
+    NewRevocationList, create_revocation_list, get_formatted_list, lock_revocation_lists,
+    store_formatted_list,
+};
+use crate::config::core_config::BlobStorageType;
 use crate::error::{ContextWithErrorCode, ErrorCode, ErrorCodeMixin};
 use crate::mapper::x509::SigningKeyAdapter;
+use crate::model::blob::Blob;
 use crate::model::certificate::Certificate;
 use crate::model::credential::Credential;
 use crate::model::identifier::Identifier;
@@ -29,6 +35,8 @@ use crate::model::revocation_list::{
 };
 use crate::proto::certificate_validator::parse::extract_leaf_pem_from_chain;
 use crate::proto::transaction_manager::TransactionManager;
+use crate::provider::blob_storage::BlobStorage;
+use crate::provider::blob_storage::provider::BlobStorageProvider;
 use crate::provider::credential_formatter::model::{CredentialStatus, IdentifierDetails};
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::provider_directory::InitializationError;
@@ -54,6 +62,7 @@ pub struct CRLRevocation {
     config_id: RevocationMethodId,
     core_base_url: Option<String>,
     revocation_list_repository: Arc<dyn RevocationListRepository>,
+    blob_storage_provider: Arc<dyn BlobStorageProvider>,
     transaction_manager: Arc<dyn TransactionManager>,
     key_provider: Arc<dyn KeyProvider>,
     params: Params,
@@ -64,6 +73,7 @@ impl CRLRevocation {
         config_id: RevocationMethodId,
         core_base_url: Option<String>,
         revocation_list_repository: Arc<dyn RevocationListRepository>,
+        blob_storage_provider: Arc<dyn BlobStorageProvider>,
         transaction_manager: Arc<dyn TransactionManager>,
         key_provider: Arc<dyn KeyProvider>,
         params: serde_json::Value,
@@ -78,6 +88,7 @@ impl CRLRevocation {
             config_id,
             core_base_url,
             revocation_list_repository,
+            blob_storage_provider,
             transaction_manager,
             key_provider,
             params,
@@ -226,14 +237,21 @@ impl RevocationMethod for CRLRevocation {
             )));
         }
 
+        let blob_storage = self.blob_storage()?;
         self.transaction_manager
             .tx(async move {
-                let lists =
-                    update_entries_state(&*self.revocation_list_repository, entries, new_state)
-                        .await?;
+                let lists = update_entries_state(
+                    &*self.revocation_list_repository,
+                    &*blob_storage,
+                    entries,
+                    new_state,
+                )
+                .await?;
 
                 for list in lists {
-                    self.update_list(list).await?;
+                    let previous_list = get_formatted_list(&*blob_storage, &list).await?;
+                    self.update_list(&*blob_storage, list, &previous_list.value)
+                        .await?;
                 }
                 Ok::<_, RevocationError>(())
             }
@@ -246,14 +264,16 @@ impl RevocationMethod for CRLRevocation {
         &self,
         list_id: RevocationListId,
     ) -> Result<Vec<u8>, RevocationError> {
+        let blob_storage = self.blob_storage()?;
         let list = self
             .revocation_list_repository
             .get_revocation_list(&list_id)
             .await
             .error_while("getting revocation list")?;
 
-        if !self.needs_refresh(&list) {
-            return Ok(list.formatted_list);
+        let formatted_list = get_formatted_list(&*blob_storage, &list).await?;
+        if !self.needs_refresh(&formatted_list) {
+            return Ok(formatted_list.value);
         }
 
         self.transaction_manager
@@ -261,22 +281,25 @@ impl RevocationMethod for CRLRevocation {
                 // Lock the list so that the refresh is serialized with concurrent revocations:
                 // otherwise it could overwrite one (dropping it until the next refresh) and reuse
                 // its CRL number.
-                let list = self
-                    .revocation_list_repository
-                    .lock_revocation_lists(&[list_id])
-                    .await
-                    .error_while("locking revocation list")?
-                    .pop()
-                    .ok_or(RevocationError::MappingError(
-                        "No revocation list found".to_string(),
-                    ))?;
+                let list = lock_revocation_lists(
+                    &*self.revocation_list_repository,
+                    &*blob_storage,
+                    &[list_id],
+                )
+                .await?
+                .pop()
+                .ok_or(RevocationError::MappingError(
+                    "No revocation list found".to_string(),
+                ))?;
 
                 // A concurrent change may have re-rendered the list while we waited for the lock.
-                if !self.needs_refresh(&list) {
-                    return Ok(list.formatted_list);
+                let formatted_list = get_formatted_list(&*blob_storage, &list).await?;
+                if !self.needs_refresh(&formatted_list) {
+                    return Ok(formatted_list.value);
                 }
 
-                self.update_list(list).await
+                self.update_list(&*blob_storage, list, &formatted_list.value)
+                    .await
             }
             .boxed())
             .await
@@ -295,8 +318,15 @@ impl RevocationMethod for CRLRevocation {
 }
 
 impl CRLRevocation {
-    fn needs_refresh(&self, list: &RevocationList) -> bool {
-        list.last_modified + self.params.refresh_interval_seconds <= crate::clock::now_utc()
+    fn blob_storage(&self) -> Result<Arc<dyn BlobStorage>, RevocationError> {
+        Ok(self
+            .blob_storage_provider
+            .get_blob_storage(BlobStorageType::Db)?)
+    }
+
+    fn needs_refresh(&self, formatted_list: &Blob) -> bool {
+        formatted_list.last_modified + self.params.refresh_interval_seconds
+            <= crate::clock::now_utc()
     }
 
     #[tracing::instrument(level = "debug", skip_all, err(level = "warn"))]
@@ -308,32 +338,42 @@ impl CRLRevocation {
         let formatted_list = self.format_list(0, certificate, vec![]).await?;
 
         let now = crate::clock::now_utc();
-        Ok(self
-            .revocation_list_repository
-            .create_revocation_list(RevocationList {
-                id: RevocationListId::new(),
-                created_date: now,
-                last_modified: now,
+        create_revocation_list(
+            &*self.revocation_list_repository,
+            &*self.blob_storage()?,
+            NewRevocationList {
+                list: RevocationList {
+                    id: RevocationListId::new(),
+                    created_date: now,
+                    last_modified: now,
+                    formatted_list_blob_id: BlobId::new(),
+                    format: StatusListCredentialFormat::X509Crl,
+                    r#type: self.config_id.to_owned(),
+                    purpose: RevocationListPurpose::Revocation,
+                    issuer_identifier: issuer.to_owned().into(),
+                    issuer_certificate: Some(certificate.to_owned().into()),
+                    sequence_number: 0,
+                    params: None,
+                },
                 formatted_list,
-                format: StatusListCredentialFormat::X509Crl,
-                r#type: self.config_id.to_owned(),
-                purpose: RevocationListPurpose::Revocation,
-                issuer_identifier: issuer.to_owned().into(),
-                issuer_certificate: Some(certificate.to_owned().into()),
-                sequence_number: 0,
-                params: None,
-            })
-            .await
-            .error_while("creating revocation list")?)
+            },
+        )
+        .await
     }
 
     #[tracing::instrument(level = "debug", skip_all, err(level = "warn"))]
-    async fn update_list(&self, list: RevocationList) -> Result<Vec<u8>, RevocationError> {
-        let issuer_certificate = list
-            .issuer_certificate
-            .ok_or(RevocationError::MappingError(
-                "Missing issuer_certificate".to_string(),
-            ))?;
+    async fn update_list(
+        &self,
+        blob_storage: &dyn BlobStorage,
+        list: RevocationList,
+        previous_list: &[u8],
+    ) -> Result<Vec<u8>, RevocationError> {
+        let issuer_certificate =
+            list.issuer_certificate
+                .as_ref()
+                .ok_or(RevocationError::MappingError(
+                    "Missing issuer_certificate".to_string(),
+                ))?;
 
         let revoked_certificates = self
             .revocation_list_repository
@@ -360,7 +400,7 @@ impl CRLRevocation {
             })
             .collect();
 
-        let next_crl_number = match x509_parser::parse_x509_crl(&list.formatted_list) {
+        let next_crl_number = match x509_parser::parse_x509_crl(previous_list) {
             Ok((_, previous_crl)) => {
                 if let Some(previous_crl_number) =
                     previous_crl.crl_number().and_then(|n| n.to_u64())
@@ -385,10 +425,14 @@ impl CRLRevocation {
             )
             .await?;
 
-        self.revocation_list_repository
-            .update_formatted_list(&list.id, formatted_list.to_owned(), None)
-            .await
-            .error_while("updating revocation list")?;
+        store_formatted_list(
+            &*self.revocation_list_repository,
+            blob_storage,
+            &list,
+            formatted_list.to_owned(),
+            None,
+        )
+        .await?;
 
         Ok(formatted_list)
     }

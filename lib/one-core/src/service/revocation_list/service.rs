@@ -3,7 +3,7 @@ use shared_types::RevocationListId;
 use super::RevocationListService;
 use super::dto::RevocationListResponseDTO;
 use super::error::RevocationServiceError;
-use crate::config::core_config::RevocationType;
+use crate::config::core_config::{BlobStorageType, RevocationType};
 use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::repository::error::{DataLayerError, EntityKind};
 
@@ -24,8 +24,21 @@ impl RevocationListService {
             .get_type(&list.r#type)
             .error_while("getting revocation type")?;
 
+        let formatted_list = self
+            .blob_storage_provider
+            .get_blob_storage(BlobStorageType::Db)?
+            .get(&list.formatted_list_blob_id)
+            .await
+            .error_while("getting revocation list blob")?
+            .ok_or_else(|| {
+                RevocationServiceError::MappingError(format!(
+                    "Formatted list blob {} of revocation list {id} not found",
+                    list.formatted_list_blob_id
+                ))
+            })?;
+
         Ok(RevocationListResponseDTO {
-            revocation_list: list.formatted_list,
+            revocation_list: formatted_list.value,
             format: list.format,
             r#type,
         })

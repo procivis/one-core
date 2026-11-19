@@ -13,6 +13,7 @@ use shared_types::{
 };
 
 use super::RevocationError;
+use super::utils::{NewRevocationList, create_revocation_list};
 use crate::error::{ContextWithErrorCode, ErrorCode, ErrorCodeMixin, ErrorCodeMixinExt};
 use crate::model::list_filter::ListFilterValue;
 use crate::model::list_query::ListQuery;
@@ -20,6 +21,7 @@ use crate::model::revocation_list::{
     RevocationList, RevocationListEntityId, RevocationListEntryFilterValue, RevocationListPurpose,
 };
 use crate::proto::transaction_manager::TransactionManager;
+use crate::provider::blob_storage::BlobStorage;
 use crate::repository::revocation_list_repository::RevocationListRepository;
 
 #[derive(Serialize, Clone, Copy, PartialEq)]
@@ -117,6 +119,7 @@ pub(super) async fn add_entry_to_status_list<
     list_type: &RevocationMethodId,
     transaction_manager: &dyn TransactionManager,
     revocation_list_repository: &dyn RevocationListRepository,
+    blob_storage: &dyn BlobStorage,
     prepare_empty_list: PrepareEmptyList,
     get_list_size_params: impl Fn(
         &RevocationList,
@@ -125,7 +128,7 @@ pub(super) async fn add_entry_to_status_list<
 ) -> Result<AllocatedIndexEntry, RevocationError>
 where
     PrepareEmptyList: Fn() -> PrepareEmptyListFut,
-    PrepareEmptyListFut: Future<Output = Result<RevocationList, RevocationError>> + Send,
+    PrepareEmptyListFut: Future<Output = Result<NewRevocationList, RevocationError>> + Send,
 {
     let list_lookup = ListLookup {
         issuer_identifier_id,
@@ -139,6 +142,7 @@ where
         &list_lookup,
         transaction_manager,
         revocation_list_repository,
+        blob_storage,
         &prepare_empty_list,
         None,
     )
@@ -173,6 +177,7 @@ where
         &list_lookup,
         transaction_manager,
         revocation_list_repository,
+        blob_storage,
         &prepare_empty_list,
         // increment sequence_number
         Some(list.sequence_number + 1),
@@ -255,12 +260,13 @@ async fn select_status_list<'a, PrepareEmptyList, PrepareEmptyListFut>(
     list_lookup: &ListLookup<'a>,
     transaction_manager: &dyn TransactionManager,
     revocation_list_repository: &dyn RevocationListRepository,
+    blob_storage: &dyn BlobStorage,
     prepare_empty_list: &PrepareEmptyList,
     desired_sequence_number: Option<usize>,
 ) -> Result<RevocationList, RevocationError>
 where
     PrepareEmptyList: Fn() -> PrepareEmptyListFut,
-    PrepareEmptyListFut: Future<Output = Result<RevocationList, RevocationError>> + Send,
+    PrepareEmptyListFut: Future<Output = Result<NewRevocationList, RevocationError>> + Send,
 {
     if desired_sequence_number.is_none()
         && let Some(list) = list_lookup.lookup().await?
@@ -270,25 +276,23 @@ where
 
     // no such list exists, or a list with a higher sequence_number is required, try to create a new list
     let mut new_list = prepare_empty_list().await?;
-    new_list.sequence_number = desired_sequence_number.unwrap_or(0);
+    new_list.list.sequence_number = desired_sequence_number.unwrap_or(0);
     let maybe_list = transaction_manager
-        .tx(async {
-            revocation_list_repository
-                .create_revocation_list(new_list.clone())
-                .await
-                .error_while("creating revocation list")
-        }
-        .boxed())
+        .tx(
+            create_revocation_list(revocation_list_repository, blob_storage, new_list.clone())
+                .boxed(),
+        )
         .await
         .error_while("creating revocation list")
+        .map_err(RevocationError::from)
         .flatten();
 
     match maybe_list {
         Ok(_) => {
-            return Ok(new_list);
+            return Ok(new_list.list);
         }
         Err(error) if error.error_code() == ErrorCode::BR_0357 => {
-            tracing::debug!(%error, "List creation failure with the sequence_number: {}", new_list.sequence_number);
+            tracing::debug!(%error, "List creation failure with the sequence_number: {}", new_list.list.sequence_number);
             // this means the transaction failed, and a new list was created in parallel
             // fetch the newly created list instead
             let fresh_list = list_lookup
@@ -312,12 +316,12 @@ where
                         "Creation failed and the latest loaded list does not have \
                         the expected sequence_number (desired: {desired_sequence_number}, \
                         loaded: {})", fresh_list.sequence_number);
-                    return Err(error.into());
+                    return Err(error);
                 }
             }
         }
         Err(e) => {
-            return Err(e.into());
+            return Err(e);
         }
     }
 }

@@ -98,7 +98,10 @@ impl DbClient {
             remote_entities: RemoteEntityCacheDB::new(layer.get_remote_entity_cache_repository()),
             keys: KeysDB::new(layer.get_key_repository()),
             notifications: NotificationsDB::new(layer.get_notification_repository()),
-            revocation_lists: RevocationListsDB::new(layer.get_revocation_list_repository()),
+            revocation_lists: RevocationListsDB::new(
+                layer.get_revocation_list_repository(),
+                layer.get_blob_repository(),
+            ),
             proof_schemas: ProofSchemasDB::new(layer.get_proof_schema_repository()),
             proofs: ProofsDB::new(
                 layer.get_proof_repository(),

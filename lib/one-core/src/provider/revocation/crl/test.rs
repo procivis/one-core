@@ -6,12 +6,15 @@ use mockall::Sequence;
 use mockall::predicate::{always, eq};
 use rstest::rstest;
 use serde_json::json;
-use shared_types::{CertificateId, RevocationListEntryId, RevocationListId, RevocationMethodId};
+use shared_types::{
+    BlobId, CertificateId, RevocationListEntryId, RevocationListId, RevocationMethodId,
+};
 use similar_asserts::assert_eq;
 use standardized_types::x509::CertificateSerial;
 use time::{Duration, OffsetDateTime};
 
 use super::CRLRevocation;
+use crate::model::blob::{Blob, BlobType};
 use crate::model::certificate::{Certificate, CertificateState};
 use crate::model::identifier::Identifier;
 use crate::model::key::{Key, KeyStorage};
@@ -21,6 +24,8 @@ use crate::model::revocation_list::{
     StatusListCredentialFormat, UpdateRevocationListEntryId, UpdateRevocationListEntryRequest,
 };
 use crate::proto::transaction_manager::NoTransactionManager;
+use crate::provider::blob_storage::MockBlobStorage;
+use crate::provider::blob_storage::provider::MockBlobStorageProvider;
 use crate::provider::credential_formatter::model::CredentialStatus;
 use crate::provider::key_algorithm::key::{
     KeyHandle, MockSignaturePrivateKeyHandle, MockSignaturePublicKeyHandle, SignatureKeyHandle,
@@ -52,34 +57,36 @@ async fn test_add_signature_new_list() {
         )
         .return_once(|_, _, _, _| Ok(None));
 
-    let mut key_provider = MockKeyProvider::new();
-    key_provider.expect_get_key_storage().returning(|_| {
-        let mut key_storage = MockKeyStorage::new();
-        key_storage.expect_key_handle().returning(|_| {
-            let mut private = MockSignaturePrivateKeyHandle::new();
-            private.expect_sign().return_once(|_| Ok(vec![0xab; 32]));
-
-            Ok(KeyHandle::SignatureOnly(
-                SignatureKeyHandle::WithPrivateKey {
-                    private: Arc::new(private),
-                    public: Arc::new(MockSignaturePublicKeyHandle::new()),
-                },
-            ))
+    let mut seq = Sequence::new();
+    let blob: Arc<Mutex<Option<Blob>>> = Arc::new(Mutex::new(None));
+    let mut blob_storage = MockBlobStorage::new();
+    blob_storage
+        .expect_create()
+        .once()
+        .in_sequence(&mut seq)
+        .return_once({
+            let blob = blob.clone();
+            move |created| {
+                *blob.lock().unwrap() = Some(created);
+                Ok(())
+            }
         });
 
-        Ok(Arc::new(key_storage))
-    });
-
     let list_id: Arc<Mutex<Option<RevocationListId>>> = Arc::new(Mutex::new(None));
-    let formatted_list: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
     revocation_list_repository
         .expect_create_revocation_list()
         .once()
+        .in_sequence(&mut seq)
+        .withf({
+            let blob = blob.clone();
+            move |request| {
+                blob.lock().unwrap().as_ref().map(|blob| blob.id)
+                    == Some(request.formatted_list_blob_id)
+            }
+        })
         .return_once({
             let list_id = list_id.clone();
-            let formatted_list = formatted_list.clone();
             move |request| {
-                *formatted_list.lock().unwrap() = Some(request.formatted_list);
                 *list_id.lock().unwrap() = Some(request.id);
                 Ok(request.id)
             }
@@ -109,8 +116,9 @@ async fn test_add_signature_new_list() {
         "CRL".into(),
         Some("http://base.url".to_string()),
         Arc::new(revocation_list_repository),
+        Arc::new(blob_storage_provider(blob_storage)),
         Arc::new(NoTransactionManager),
-        Arc::new(key_provider),
+        Arc::new(signing_key_provider()),
         json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
     )
     .unwrap();
@@ -126,7 +134,7 @@ async fn test_add_signature_new_list() {
 
     let list_id = list_id.lock().unwrap().unwrap();
     let serial = serial.lock().unwrap().take().unwrap();
-    let formatted_list = formatted_list.lock().unwrap().take().unwrap();
+    let blob = blob.lock().unwrap().take().unwrap();
 
     assert_eq!(info.serial, Some(serial));
     let_assert!(CredentialStatus::CRL(crl_url) = info.credential_status);
@@ -135,7 +143,8 @@ async fn test_add_signature_new_list() {
         format!("http://base.url/ssi/revocation/v1/crl/{list_id}")
     );
 
-    let (_, crl) = x509_parser::parse_x509_crl(&formatted_list).unwrap();
+    assert_eq!(blob.r#type, BlobType::RevocationList);
+    let (_, crl) = x509_parser::parse_x509_crl(&blob.value).unwrap();
     let last_update = crl.last_update().to_datetime();
     assert!(last_update >= before_adding);
     assert!(last_update <= after_adding);
@@ -155,11 +164,40 @@ async fn test_revoke_signature(#[values(false, true)] deleted: bool) {
 
     let signature_id = RevocationListEntryId::new();
     let list_id = RevocationListId::new();
+    let blob_id = BlobId::new();
+    let list = dummy_crl_list(list_id, &certificate, blob_id);
 
+    let mut seq = Sequence::new();
     let mut revocation_list_repository = MockRevocationListRepository::new();
+    let mut blob_storage = MockBlobStorage::new();
+    revocation_list_repository
+        .expect_get_revocation_list_by_entry_id()
+        .once()
+        .in_sequence(&mut seq)
+        .with(eq(signature_id))
+        .return_once({
+            let list = list.clone();
+            move |_| Ok(list)
+        });
+    revocation_list_repository
+        .expect_get_revocation_lists()
+        .once()
+        .in_sequence(&mut seq)
+        .withf(move |ids| ids == [list_id])
+        .return_once({
+            let list = list.clone();
+            move |_| Ok(vec![list])
+        });
+    blob_storage
+        .expect_lock()
+        .once()
+        .in_sequence(&mut seq)
+        .withf(move |ids| ids == [blob_id])
+        .return_once(|_| Ok(()));
     revocation_list_repository
         .expect_update_entry()
         .once()
+        .in_sequence(&mut seq)
         .with(
             eq(UpdateRevocationListEntryId::Id(signature_id)),
             eq(UpdateRevocationListEntryRequest {
@@ -168,36 +206,25 @@ async fn test_revoke_signature(#[values(false, true)] deleted: bool) {
             }),
         )
         .returning(|_, _| Ok(()));
-    let list = RevocationList {
-        id: list_id,
-        created_date: crate::clock::now_utc(),
-        last_modified: crate::clock::now_utc(),
-        formatted_list: empty_crl(),
-        format: StatusListCredentialFormat::X509Crl,
-        r#type: "CRL".into(),
-        purpose: RevocationListPurpose::Revocation,
-        issuer_identifier: dummy_identifier().into(),
-        issuer_certificate: Some(certificate.into()),
-        sequence_number: 0,
-        params: None,
-    };
-    revocation_list_repository
-        .expect_get_revocation_list_by_entry_id()
-        .with(eq(signature_id))
-        .return_once({
-            let list = list.clone();
-            move |_| Ok(list)
-        });
-    revocation_list_repository
-        .expect_lock_revocation_lists()
+    blob_storage
+        .expect_get()
         .once()
-        .withf(move |ids| ids == [list_id])
-        .return_once(move |_| Ok(vec![list]));
+        .in_sequence(&mut seq)
+        .with(eq(blob_id))
+        .return_once(move |_| {
+            Ok(Some(dummy_crl_blob(
+                blob_id,
+                crate::clock::now_utc(),
+                empty_crl(),
+            )))
+        });
 
     let serial = CertificateSerial::new_random();
     let revocation_time = crate::clock::now_utc().replace_millisecond(0).unwrap();
     revocation_list_repository
         .expect_get_entries()
+        .once()
+        .in_sequence(&mut seq)
         .return_once({
             let serial = serial.clone();
             move |_| {
@@ -220,43 +247,28 @@ async fn test_revoke_signature(#[values(false, true)] deleted: bool) {
         });
 
     let formatted_list: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
-    revocation_list_repository
-        .expect_update_formatted_list()
+    blob_storage
+        .expect_update()
         .once()
-        .with(eq(list_id), always(), eq(None))
+        .in_sequence(&mut seq)
+        .with(eq(blob_id), always())
         .return_once({
             let formatted_list = formatted_list.clone();
-            move |_, data, _| {
-                *formatted_list.lock().unwrap() = Some(data);
+            move |_, update| {
+                *formatted_list.lock().unwrap() = update.value;
                 Ok(())
             }
         });
-
-    let mut key_provider = MockKeyProvider::new();
-    key_provider.expect_get_key_storage().returning(|_| {
-        let mut key_storage = MockKeyStorage::new();
-        key_storage.expect_key_handle().returning(|_| {
-            let mut private = MockSignaturePrivateKeyHandle::new();
-            private.expect_sign().return_once(|_| Ok(vec![0xab; 32]));
-
-            Ok(KeyHandle::SignatureOnly(
-                SignatureKeyHandle::WithPrivateKey {
-                    private: Arc::new(private),
-                    public: Arc::new(MockSignaturePublicKeyHandle::new()),
-                },
-            ))
-        });
-
-        Ok(Arc::new(key_storage))
-    });
+    // no update_params expected: CRLs have no params
 
     let refresh_interval = Duration::seconds(10);
     let revocation_method = CRLRevocation::new(
         "CRL".into(),
         Some("http://base.url".to_string()),
         Arc::new(revocation_list_repository),
+        Arc::new(blob_storage_provider(blob_storage)),
         Arc::new(NoTransactionManager),
-        Arc::new(key_provider),
+        Arc::new(signing_key_provider()),
         json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
     )
     .unwrap();
@@ -299,28 +311,28 @@ async fn test_get_updated_list_no_update() {
     let certificate = dummy_ca_certificate(&dummy_identifier());
 
     let list_id = RevocationListId::new();
+    let blob_id = BlobId::new();
 
     let formatted_list = empty_crl();
     let mut revocation_list_repository = MockRevocationListRepository::new();
     revocation_list_repository
         .expect_get_revocation_list()
+        .once()
         .with(eq(list_id))
+        .return_once(move |_| Ok(dummy_crl_list(list_id, &certificate, blob_id)));
+    let mut blob_storage = MockBlobStorage::new();
+    blob_storage
+        .expect_get()
+        .once()
+        .with(eq(blob_id))
         .return_once({
             let formatted_list = formatted_list.clone();
             move |_| {
-                Ok(RevocationList {
-                    id: list_id,
-                    created_date: crate::clock::now_utc(),
-                    last_modified: crate::clock::now_utc(),
+                Ok(Some(dummy_crl_blob(
+                    blob_id,
+                    crate::clock::now_utc(),
                     formatted_list,
-                    format: StatusListCredentialFormat::X509Crl,
-                    r#type: "CRL".into(),
-                    purpose: RevocationListPurpose::Revocation,
-                    issuer_identifier: dummy_identifier().into(),
-                    issuer_certificate: Some(certificate.into()),
-                    sequence_number: 0,
-                    params: None,
-                })
+                )))
             }
         });
 
@@ -329,6 +341,7 @@ async fn test_get_updated_list_no_update() {
         "CRL".into(),
         Some("http://base.url".to_string()),
         Arc::new(revocation_list_repository),
+        Arc::new(blob_storage_provider(blob_storage)),
         Arc::new(NoTransactionManager),
         Arc::new(MockKeyProvider::new()),
         json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
@@ -345,28 +358,52 @@ async fn test_get_updated_list_with_update() {
     let certificate = dummy_ca_certificate(&dummy_identifier());
 
     let list_id = RevocationListId::new();
+    let blob_id = BlobId::new();
+    let list = dummy_crl_list(list_id, &certificate, blob_id);
 
     let old_list = empty_crl();
     let one_hour_ago = crate::clock::now_utc() - Duration::hours(1);
-    let stale_list = dummy_crl_list(list_id, &certificate, one_hour_ago, old_list.clone());
+    let stale_blob = dummy_crl_blob(blob_id, one_hour_ago, old_list.clone());
 
     let mut seq = Sequence::new();
     let mut revocation_list_repository = MockRevocationListRepository::new();
+    let mut blob_storage = MockBlobStorage::new();
     revocation_list_repository
         .expect_get_revocation_list()
         .once()
         .in_sequence(&mut seq)
         .with(eq(list_id))
         .return_once({
-            let list = stale_list.clone();
+            let list = list.clone();
             move |_| Ok(list)
         });
+    blob_storage
+        .expect_get()
+        .once()
+        .in_sequence(&mut seq)
+        .with(eq(blob_id))
+        .return_once({
+            let stale_blob = stale_blob.clone();
+            move |_| Ok(Some(stale_blob))
+        });
     revocation_list_repository
-        .expect_lock_revocation_lists()
+        .expect_get_revocation_lists()
         .once()
         .in_sequence(&mut seq)
         .withf(move |ids| ids == [list_id])
-        .return_once(move |_| Ok(vec![stale_list]));
+        .return_once(move |_| Ok(vec![list]));
+    blob_storage
+        .expect_lock()
+        .once()
+        .in_sequence(&mut seq)
+        .withf(move |ids| ids == [blob_id])
+        .return_once(|_| Ok(()));
+    blob_storage
+        .expect_get()
+        .once()
+        .in_sequence(&mut seq)
+        .with(eq(blob_id))
+        .return_once(move |_| Ok(Some(stale_blob)));
 
     revocation_list_repository
         .expect_get_entries()
@@ -380,13 +417,109 @@ async fn test_get_updated_list_with_update() {
             })
         });
 
-    revocation_list_repository
-        .expect_update_formatted_list()
+    blob_storage
+        .expect_update()
         .once()
         .in_sequence(&mut seq)
-        .with(eq(list_id), always(), eq(None))
-        .return_once(|_, _, _| Ok(()));
+        .withf(move |id, update| *id == blob_id && update.value.is_some())
+        .return_once(|_, _| Ok(()));
 
+    let refresh_interval = Duration::seconds(10);
+    let revocation_method = CRLRevocation::new(
+        "CRL".into(),
+        Some("http://base.url".to_string()),
+        Arc::new(revocation_list_repository),
+        Arc::new(blob_storage_provider(blob_storage)),
+        Arc::new(NoTransactionManager),
+        Arc::new(signing_key_provider()),
+        json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
+    )
+    .unwrap();
+
+    let list = revocation_method.get_updated_list(list_id).await.unwrap();
+
+    assert_ne!(list, old_list);
+}
+
+#[tokio::test]
+async fn test_get_updated_list_refreshed_concurrently() {
+    let certificate = dummy_ca_certificate(&dummy_identifier());
+
+    let list_id = RevocationListId::new();
+    let blob_id = BlobId::new();
+    let list = dummy_crl_list(list_id, &certificate, blob_id);
+
+    let one_hour_ago = crate::clock::now_utc() - Duration::hours(1);
+    let stale_blob = dummy_crl_blob(blob_id, one_hour_ago, empty_crl());
+    // re-rendered by a concurrent change while waiting for the lock
+    let refreshed_crl = vec![0x01, 0x02, 0x03];
+    let refreshed_blob = dummy_crl_blob(blob_id, crate::clock::now_utc(), refreshed_crl.clone());
+
+    let mut seq = Sequence::new();
+    let mut revocation_list_repository = MockRevocationListRepository::new();
+    let mut blob_storage = MockBlobStorage::new();
+    revocation_list_repository
+        .expect_get_revocation_list()
+        .once()
+        .in_sequence(&mut seq)
+        .with(eq(list_id))
+        .return_once({
+            let list = list.clone();
+            move |_| Ok(list)
+        });
+    blob_storage
+        .expect_get()
+        .once()
+        .in_sequence(&mut seq)
+        .with(eq(blob_id))
+        .return_once(move |_| Ok(Some(stale_blob)));
+    revocation_list_repository
+        .expect_get_revocation_lists()
+        .once()
+        .in_sequence(&mut seq)
+        .withf(move |ids| ids == [list_id])
+        .return_once(move |_| Ok(vec![list]));
+    blob_storage
+        .expect_lock()
+        .once()
+        .in_sequence(&mut seq)
+        .withf(move |ids| ids == [blob_id])
+        .return_once(|_| Ok(()));
+    blob_storage
+        .expect_get()
+        .once()
+        .in_sequence(&mut seq)
+        .with(eq(blob_id))
+        .return_once(move |_| Ok(Some(refreshed_blob)));
+    // no get_entries / blob update expected: the list must not be re-rendered again
+
+    let refresh_interval = Duration::seconds(10);
+    let revocation_method = CRLRevocation::new(
+        "CRL".into(),
+        Some("http://base.url".to_string()),
+        Arc::new(revocation_list_repository),
+        Arc::new(blob_storage_provider(blob_storage)),
+        Arc::new(NoTransactionManager),
+        Arc::new(MockKeyProvider::new()),
+        json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
+    )
+    .unwrap();
+
+    let list = revocation_method.get_updated_list(list_id).await.unwrap();
+
+    assert_eq!(list, refreshed_crl);
+}
+
+fn blob_storage_provider(blob_storage: MockBlobStorage) -> MockBlobStorageProvider {
+    let blob_storage = Arc::new(blob_storage);
+    let mut provider = MockBlobStorageProvider::new();
+    provider
+        .expect_get_blob_storage()
+        .returning(move |_| Ok(blob_storage.clone()));
+    provider
+}
+
+fn signing_key_provider() -> MockKeyProvider {
     let mut key_provider = MockKeyProvider::new();
     key_provider.expect_get_key_storage().returning(|_| {
         let mut key_storage = MockKeyStorage::new();
@@ -404,80 +537,19 @@ async fn test_get_updated_list_with_update() {
 
         Ok(Arc::new(key_storage))
     });
-
-    let refresh_interval = Duration::seconds(10);
-    let revocation_method = CRLRevocation::new(
-        "CRL".into(),
-        Some("http://base.url".to_string()),
-        Arc::new(revocation_list_repository),
-        Arc::new(NoTransactionManager),
-        Arc::new(key_provider),
-        json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
-    )
-    .unwrap();
-
-    let list = revocation_method.get_updated_list(list_id).await.unwrap();
-
-    assert_ne!(list, old_list);
-}
-
-#[tokio::test]
-async fn test_get_updated_list_refreshed_concurrently() {
-    let certificate = dummy_ca_certificate(&dummy_identifier());
-
-    let list_id = RevocationListId::new();
-
-    let one_hour_ago = crate::clock::now_utc() - Duration::hours(1);
-    let stale_list = dummy_crl_list(list_id, &certificate, one_hour_ago, empty_crl());
-    // re-rendered by a concurrent change while waiting for the lock
-    let refreshed_crl = vec![0x01, 0x02, 0x03];
-    let refreshed_list = dummy_crl_list(
-        list_id,
-        &certificate,
-        crate::clock::now_utc(),
-        refreshed_crl.clone(),
-    );
-
-    let mut revocation_list_repository = MockRevocationListRepository::new();
-    revocation_list_repository
-        .expect_get_revocation_list()
-        .once()
-        .with(eq(list_id))
-        .return_once(move |_| Ok(stale_list));
-    revocation_list_repository
-        .expect_lock_revocation_lists()
-        .once()
-        .withf(move |ids| ids == [list_id])
-        .return_once(move |_| Ok(vec![refreshed_list]));
-    // no get_entries / update_formatted_list expected: the list must not be re-rendered again
-
-    let refresh_interval = Duration::seconds(10);
-    let revocation_method = CRLRevocation::new(
-        "CRL".into(),
-        Some("http://base.url".to_string()),
-        Arc::new(revocation_list_repository),
-        Arc::new(NoTransactionManager),
-        Arc::new(MockKeyProvider::new()),
-        json!({ "refreshIntervalSeconds": refresh_interval.whole_seconds() }),
-    )
-    .unwrap();
-
-    let list = revocation_method.get_updated_list(list_id).await.unwrap();
-
-    assert_eq!(list, refreshed_crl);
+    key_provider
 }
 
 fn dummy_crl_list(
     list_id: RevocationListId,
     certificate: &Certificate,
-    last_modified: OffsetDateTime,
-    formatted_list: Vec<u8>,
+    formatted_list_blob_id: BlobId,
 ) -> RevocationList {
     RevocationList {
         id: list_id,
-        created_date: last_modified,
-        last_modified,
-        formatted_list,
+        created_date: crate::clock::now_utc(),
+        last_modified: crate::clock::now_utc(),
+        formatted_list_blob_id,
         format: StatusListCredentialFormat::X509Crl,
         r#type: "CRL".into(),
         purpose: RevocationListPurpose::Revocation,
@@ -485,6 +557,16 @@ fn dummy_crl_list(
         issuer_certificate: Some(certificate.to_owned().into()),
         sequence_number: 0,
         params: None,
+    }
+}
+
+fn dummy_crl_blob(id: BlobId, last_modified: OffsetDateTime, value: Vec<u8>) -> Blob {
+    Blob {
+        id,
+        created_date: last_modified,
+        last_modified,
+        value,
+        r#type: BlobType::RevocationList,
     }
 }
 

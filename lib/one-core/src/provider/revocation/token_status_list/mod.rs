@@ -13,7 +13,7 @@ use rcgen::KeyUsagePurpose;
 use resolver::{StatusListCacheEntry, StatusListResolver};
 use serde::{Deserialize, Serialize};
 use serde_with::{DurationSeconds, serde_as};
-use shared_types::{RevocationListEntryId, RevocationListId, RevocationMethodId, SignerId};
+use shared_types::{BlobId, RevocationListEntryId, RevocationListId, RevocationMethodId, SignerId};
 use time::{Duration, OffsetDateTime};
 use url::Url;
 
@@ -25,8 +25,8 @@ use super::model::{
     RevocationState,
 };
 use super::status_list::{StatusListSizeParams, add_entry_to_status_list};
-use super::utils::update_entries_state;
-use crate::config::core_config::{FormatType, RevocationType};
+use super::utils::{NewRevocationList, store_formatted_list, update_entries_state};
+use crate::config::core_config::{BlobStorageType, FormatType, RevocationType};
 use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::mapper::x509::{pem_chain_into_x5c, x5c_into_pem_chain};
 use crate::model::certificate::{Certificate, CertificateState};
@@ -51,6 +51,8 @@ use crate::proto::http_client::HttpClient;
 use crate::proto::jwt::Jwt;
 use crate::proto::key_verification::KeyVerification;
 use crate::proto::transaction_manager::TransactionManager;
+use crate::provider::blob_storage::BlobStorage;
+use crate::provider::blob_storage::provider::BlobStorageProvider;
 use crate::provider::credential_formatter::CredentialFormatter;
 use crate::provider::credential_formatter::jwt_formatter::model::{
     TokenStatusListContent, TokenStatusListSubject,
@@ -126,6 +128,7 @@ pub struct TokenStatusList {
     certificate_validator: Arc<dyn CertificateValidator>,
     http_client: Arc<dyn HttpClient>,
     revocation_list_repository: Arc<dyn RevocationListRepository>,
+    blob_storage_provider: Arc<dyn BlobStorageProvider>,
     wallet_unit_repository: Arc<dyn ManagedInstanceRepository>,
     identifier_repository: Arc<dyn IdentifierRepository>,
     transaction_manager: Arc<dyn TransactionManager>,
@@ -146,6 +149,7 @@ impl TokenStatusList {
         certificate_validator: Arc<dyn CertificateValidator>,
         http_client: Arc<dyn HttpClient>,
         revocation_list_repository: Arc<dyn RevocationListRepository>,
+        blob_storage_provider: Arc<dyn BlobStorageProvider>,
         wallet_unit_repository: Arc<dyn ManagedInstanceRepository>,
         identifier_repository: Arc<dyn IdentifierRepository>,
         transaction_manager: Arc<dyn TransactionManager>,
@@ -190,6 +194,7 @@ impl TokenStatusList {
             certificate_validator,
             http_client,
             revocation_list_repository,
+            blob_storage_provider,
             wallet_unit_repository,
             identifier_repository,
             transaction_manager,
@@ -244,11 +249,16 @@ impl RevocationMethod for TokenStatusList {
         entries: Vec<UpdateRevocationListEntryId>,
         new_state: RevocationState,
     ) -> Result<(), RevocationError> {
+        let blob_storage = self.blob_storage()?;
         self.transaction_manager
             .tx(async move {
-                let lists =
-                    update_entries_state(&*self.revocation_list_repository, entries, new_state)
-                        .await?;
+                let lists = update_entries_state(
+                    &*self.revocation_list_repository,
+                    &*blob_storage,
+                    entries,
+                    new_state,
+                )
+                .await?;
 
                 for list in lists {
                     let issuer_certificate = match list.issuer_certificate.as_ref() {
@@ -256,6 +266,7 @@ impl RevocationMethod for TokenStatusList {
                         Some(certificate) => Some(certificate.as_ref().await?.to_owned()),
                     };
                     self.publish_list(
+                        &*blob_storage,
                         &list,
                         list.issuer_identifier.as_ref().await?.as_ref(),
                         issuer_certificate.as_ref(),
@@ -434,6 +445,7 @@ impl TokenStatusList {
             &self.config_id,
             self.transaction_manager.as_ref(),
             self.revocation_list_repository.as_ref(),
+            &*self.blob_storage()?,
             async || {
                 self.prepare_empty_list(issuer_identifier, issuer_certificate, purpose)
                     .await
@@ -456,7 +468,7 @@ impl TokenStatusList {
         issuer_identifier: &Identifier,
         issuer_certificate: Option<&Certificate>,
         purpose: RevocationListPurpose,
-    ) -> Result<RevocationList, RevocationError> {
+    ) -> Result<NewRevocationList, RevocationError> {
         let revocation_list_id = RevocationListId::new();
         let formatted_list = format_status_list_credential(
             &revocation_list_id,
@@ -473,23 +485,34 @@ impl TokenStatusList {
 
         let params = serde_json::to_vec(&self.params.size)?;
 
-        Ok(RevocationList {
-            id: revocation_list_id,
-            created_date: crate::clock::now_utc(),
-            last_modified: crate::clock::now_utc(),
+        let now = crate::clock::now_utc();
+        Ok(NewRevocationList {
+            list: RevocationList {
+                id: revocation_list_id,
+                created_date: now,
+                last_modified: now,
+                formatted_list_blob_id: BlobId::new(),
+                format: self.params.format,
+                r#type: self.config_id.to_owned(),
+                purpose,
+                issuer_identifier: issuer_identifier.to_owned().into(),
+                issuer_certificate: convert_inner(issuer_certificate.cloned()),
+                sequence_number: 0,
+                params: Some(params),
+            },
             formatted_list,
-            format: self.params.format,
-            r#type: self.config_id.to_owned(),
-            purpose,
-            issuer_identifier: issuer_identifier.to_owned().into(),
-            issuer_certificate: convert_inner(issuer_certificate.cloned()),
-            sequence_number: 0,
-            params: Some(params),
         })
+    }
+
+    fn blob_storage(&self) -> Result<Arc<dyn BlobStorage>, RevocationError> {
+        Ok(self
+            .blob_storage_provider
+            .get_blob_storage(BlobStorageType::Db)?)
     }
 
     async fn publish_list(
         &self,
+        blob_storage: &dyn BlobStorage,
         list: &RevocationList,
         issuer_identifier: &Identifier,
         issuer_certificate: Option<&Certificate>,
@@ -536,10 +559,14 @@ impl TokenStatusList {
         .await?;
 
         let params = Some(serde_json::to_vec(&size_params)?);
-        self.revocation_list_repository
-            .update_formatted_list(&list.id, formatted_list, params)
-            .await
-            .error_while("updating revocation list")?;
+        store_formatted_list(
+            &*self.revocation_list_repository,
+            blob_storage,
+            list,
+            formatted_list,
+            params,
+        )
+        .await?;
 
         Ok(())
     }

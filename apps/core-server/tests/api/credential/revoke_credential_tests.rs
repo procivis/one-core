@@ -6,6 +6,7 @@ use one_core::model::did::{DidType, KeyRole, RelatedKey};
 use one_core::model::history::HistoryAction;
 use one_core::model::identifier::{Identifier, IdentifierType};
 use one_core::model::organisation::Organisation;
+use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
 use serde_json::json;
 use shared_types::DidValue;
 use similar_asserts::assert_eq;
@@ -513,8 +514,12 @@ async fn test_concurrent_revocations_on_same_list_are_all_published() {
     for response in responses {
         assert_eq!(response.status(), 204);
     }
-    let published = context.db.revocation_lists.get(list.id).await;
-    let revoked = revoked_bitstring_indices(&published.formatted_list);
+    let published = context
+        .db
+        .revocation_lists
+        .get_formatted_list(list.id)
+        .await;
+    let revoked = revoked_bitstring_indices(&published.value);
     assert_eq!(revoked, (0..CREDENTIAL_COUNT).collect::<Vec<_>>());
 }
 
@@ -610,12 +615,82 @@ async fn test_concurrent_batch_revocations_across_shared_lists_do_not_deadlock()
         assert_eq!(response.status(), 204);
     }
     for list_id in [list_1.id, list_2.id] {
-        let published = context.db.revocation_lists.get(list_id).await;
+        let published = context
+            .db
+            .revocation_lists
+            .get_formatted_list(list_id)
+            .await;
         assert_eq!(
-            revoked_bitstring_indices(&published.formatted_list),
+            revoked_bitstring_indices(&published.value),
             (0..BATCH_COUNT).collect::<Vec<_>>()
         );
     }
+}
+
+/// Adding an entry to a list must not wait while the list is being published: publishing locks
+/// and updates the list's formatted list blob, while adding an entry only needs a shared lock on
+/// the list row (foreign key check).
+#[tokio::test]
+async fn test_adding_entries_does_not_wait_for_a_list_being_published() {
+    // GIVEN
+    let (context, organisation) = TestContext::new_with_organisation(None).await;
+    let db = &context.db.db_conn;
+    if db.get_database_backend() == DbBackend::Sqlite {
+        // no row locks, SQLite serializes all writes
+        return;
+    }
+    let identifier = did_issuer(&context, &organisation).await;
+    let credential_schema = context
+        .db
+        .credential_schemas
+        .create("test", &organisation, Default::default())
+        .await;
+    let credential = context
+        .db
+        .credentials
+        .create(
+            &credential_schema,
+            CredentialStateEnum::Accepted,
+            &identifier,
+            "OPENID4VCI_DRAFT13",
+            TestingCredentialParams::default(),
+        )
+        .await;
+    let list = context.db.revocation_lists.create(identifier, None).await;
+
+    // the lock publishing takes (`BlobStorage::lock`), and the update of the published list
+    let publishing = db.begin().await.unwrap();
+    publishing
+        .execute_unprepared(&format!(
+            "SELECT id FROM blob_storage WHERE id = '{}' FOR UPDATE",
+            list.formatted_list_blob_id
+        ))
+        .await
+        .unwrap();
+    publishing
+        .execute_unprepared(&format!(
+            "UPDATE blob_storage SET value = value WHERE id = '{}'",
+            list.formatted_list_blob_id
+        ))
+        .await
+        .unwrap();
+
+    // WHEN
+    let added = tokio::time::timeout(
+        Duration::from_secs(2),
+        context
+            .db
+            .revocation_lists
+            .create_credential_entry(list.id, credential.common().id, 0),
+    )
+    .await;
+    publishing.rollback().await.unwrap();
+
+    // THEN
+    assert!(
+        added.is_ok(),
+        "adding an entry waited for the list being published"
+    );
 }
 
 /// An issuer identifier with a `did:key` that can sign status list credentials.

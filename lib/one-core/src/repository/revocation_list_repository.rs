@@ -25,13 +25,8 @@ pub trait RevocationListRepository: Send + Sync {
         id: &RevocationListId,
     ) -> Result<RevocationList, DataLayerError>;
 
-    /// Locks the rows of the given lists until the end of the transaction and returns them as
-    /// stored, ordered by id.
-    ///
-    /// Take this lock before changing entries and re-rendering a list, so that concurrent
-    /// changes to the same list are serialized and none of them is lost. The rows are locked in
-    /// id order, so callers locking overlapping sets of lists cannot deadlock.
-    async fn lock_revocation_lists(
+    /// Returns the given lists, ordered by id. Fails if any of them does not exist.
+    async fn get_revocation_lists(
         &self,
         ids: &[RevocationListId],
     ) -> Result<Vec<RevocationList>, DataLayerError>;
@@ -54,11 +49,14 @@ pub trait RevocationListRepository: Send + Sync {
         status_list_type: &RevocationMethodId,
     ) -> Result<Option<RevocationList>, DataLayerError>;
 
-    async fn update_formatted_list(
+    /// Stores the parameters specific to the revocation method of the list.
+    ///
+    /// Locks the list row until the end of the transaction, which makes adding entries to the
+    /// list wait. Only call it when the parameters actually change.
+    async fn update_params(
         &self,
         revocation_list_id: &RevocationListId,
-        formatted_list: Vec<u8>,
-        params: Option<Vec<u8>>,
+        params: Vec<u8>,
     ) -> Result<(), DataLayerError>;
 
     async fn create_entry(

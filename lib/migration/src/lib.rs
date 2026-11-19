@@ -354,7 +354,6 @@ impl MigratorTrait for Migrator {
             Box::new(migrations::m20261020_033426_single_instance_only::Migration),
             Box::new(migrations::m20261022_120000_interaction_client_attestation_key::Migration),
             Box::new(
-
                 migrations::m20261026_120000_add_claim_schema_credential_schema_id_index::Migration),
                 Box::new(
                 migrations::m20261026_120000_credential_schema_wua_monitor_credential_lifetime::Migration,
@@ -379,6 +378,7 @@ impl MigratorTrait for Migrator {
             Box::new(migrations::m20261117_120000_proof_transport_nullable::Migration),
             Box::new(migrations::m20261123_120000_credential_state_reason::Migration),
             Box::new(migrations::m20261125_012747_remote_key_storage::Migration),
+            Box::new(migrations::m20261127_120000_revocation_list_formatted_list_blob::Migration)
         ]
     }
 }

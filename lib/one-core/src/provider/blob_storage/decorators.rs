@@ -39,6 +39,10 @@ impl<T: BlobStorage + Display + ?Sized> BlobStorage for DisabledProvider<T> {
         self.inner().delete_many(ids).await
     }
 
+    async fn lock(&self, ids: &[BlobId]) -> Result<(), BlobStorageError> {
+        self.inner().lock(ids).await
+    }
+
     fn config_type(&self) -> BlobStorageType {
         self.inner().config_type()
     }

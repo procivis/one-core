@@ -47,4 +47,6 @@ pub enum BlobType {
     HistoryMetadata,
     #[sea_orm(string_value = "IDENTIFIER_LOGO")]
     IdentifierLogo,
+    #[sea_orm(string_value = "REVOCATION_LIST")]
+    RevocationList,
 }

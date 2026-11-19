@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use assert2::let_assert;
 use serde_json::json;
-use shared_types::{RevocationListEntryId, RevocationListId};
+use shared_types::{BlobId, RevocationListEntryId, RevocationListId};
 use similar_asserts::assert_eq;
 use time::Duration;
 
@@ -13,6 +13,8 @@ use crate::model::revocation_list::{
 use crate::proto::certificate_validator::MockCertificateValidator;
 use crate::proto::http_client::MockHttpClient;
 use crate::proto::transaction_manager::NoTransactionManager;
+use crate::provider::blob_storage::MockBlobStorage;
+use crate::provider::blob_storage::provider::MockBlobStorageProvider;
 use crate::provider::credential_formatter::model::CredentialStatus;
 use crate::provider::credential_formatter::provider::MockCredentialFormatterProvider;
 use crate::provider::did_method::provider::MockDidMethodProvider;
@@ -92,7 +94,7 @@ async fn revocation_status(suspension: bool) -> ReservedEntries {
                     id: RevocationListId::new(),
                     created_date: crate::clock::now_utc(),
                     last_modified: crate::clock::now_utc(),
-                    formatted_list: vec![],
+                    formatted_list_blob_id: BlobId::new(),
                     format: StatusListCredentialFormat::Jwt,
                     r#type: r#type.to_owned(),
                     purpose,
@@ -118,6 +120,12 @@ async fn revocation_status(suspension: bool) -> ReservedEntries {
         .withf(|_, entity_id, _| *entity_id == RevocationListEntityId::Credential(None))
         .returning(|_, _, _| Ok(RevocationListEntryId::new()));
 
+    // the latest list is used, no list gets created
+    let mut blob_storage_provider = MockBlobStorageProvider::new();
+    blob_storage_provider
+        .expect_get_blob_storage()
+        .returning(|_| Ok(Arc::new(MockBlobStorage::new())));
+
     let revocation_list = BitstringStatusList::new(
         "BITSTRINGSTATUSLIST".into(),
         Some("".into()),
@@ -128,6 +136,7 @@ async fn revocation_status(suspension: bool) -> ReservedEntries {
         Arc::new(formatter_provider),
         Arc::new(MockCertificateValidator::default()),
         Arc::new(revocation_list_repository),
+        Arc::new(blob_storage_provider),
         Arc::new(NoTransactionManager),
         client,
         json!({}),

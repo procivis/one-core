@@ -1,6 +1,8 @@
 use one_dto_mapper::{From, Into};
 use sea_orm::entity::prelude::*;
-use shared_types::{CertificateId, DidId, IdentifierId, RevocationListId, RevocationMethodId};
+use shared_types::{
+    BlobId, CertificateId, DidId, IdentifierId, RevocationListId, RevocationMethodId,
+};
 use time::OffsetDateTime;
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Eq)]
@@ -10,8 +12,7 @@ pub struct Model {
     pub id: RevocationListId,
     pub created_date: OffsetDateTime,
     pub last_modified: OffsetDateTime,
-    #[sea_orm(column_type = "Blob")]
-    pub formatted_list: Vec<u8>,
+    pub formatted_list_blob_id: BlobId,
     pub purpose: RevocationListPurpose,
     pub format: RevocationListFormat,
     pub r#type: RevocationMethodId,
@@ -43,6 +44,14 @@ pub enum Relation {
         on_delete = "Restrict"
     )]
     Certificate,
+    #[sea_orm(
+        belongs_to = "super::blob::Entity",
+        from = "Column::FormattedListBlobId",
+        to = "super::blob::Column::Id",
+        on_update = "Restrict",
+        on_delete = "Restrict"
+    )]
+    FormattedListBlob,
 }
 
 impl Related<super::revocation_list_entry::Entity> for Entity {

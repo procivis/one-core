@@ -18,6 +18,7 @@ use crate::error::{ContextWithErrorCode, NestedError};
 use crate::proto::certificate_validator::CertificateValidator;
 use crate::proto::http_client::HttpClient;
 use crate::proto::transaction_manager::TransactionManager;
+use crate::provider::blob_storage::provider::BlobStorageProvider;
 use crate::provider::credential_formatter::model::CredentialStatus;
 use crate::provider::credential_formatter::provider::CredentialFormatterProvider;
 use crate::provider::did_method::provider::DidMethodProvider;
@@ -78,6 +79,7 @@ fn initialize_provider(
     did_method_provider: &Arc<dyn DidMethodProvider>,
     transaction_manager: &Arc<dyn TransactionManager>,
     revocation_list_repository: &Arc<dyn RevocationListRepository>,
+    blob_storage_provider: &Arc<dyn BlobStorageProvider>,
     remote_entity_cache_repository: &Arc<dyn RemoteEntityCacheRepository>,
     wallet_unit_repository: &Arc<dyn ManagedInstanceRepository>,
     identifier_repository: &Arc<dyn IdentifierRepository>,
@@ -98,6 +100,7 @@ fn initialize_provider(
             credential_formatter_provider.clone(),
             certificate_validator.clone(),
             revocation_list_repository.clone(),
+            blob_storage_provider.clone(),
             transaction_manager.clone(),
             client.clone(),
             fields.merge_fields(),
@@ -117,6 +120,7 @@ fn initialize_provider(
             certificate_validator.clone(),
             client.clone(),
             revocation_list_repository.clone(),
+            blob_storage_provider.clone(),
             wallet_unit_repository.clone(),
             identifier_repository.clone(),
             transaction_manager.clone(),
@@ -127,6 +131,7 @@ fn initialize_provider(
             name.to_owned(),
             core_base_url.clone(),
             revocation_list_repository.clone(),
+            blob_storage_provider.clone(),
             transaction_manager.clone(),
             key_provider.clone(),
             fields.merge_fields(),
@@ -146,6 +151,7 @@ pub(crate) fn revocation_method_provider_from_config(
     did_method_provider: Arc<dyn DidMethodProvider>,
     transaction_manager: Arc<dyn TransactionManager>,
     revocation_list_repository: Arc<dyn RevocationListRepository>,
+    blob_storage_provider: Arc<dyn BlobStorageProvider>,
     remote_entity_cache_repository: Arc<dyn RemoteEntityCacheRepository>,
     wallet_unit_repository: Arc<dyn ManagedInstanceRepository>,
     identifier_repository: Arc<dyn IdentifierRepository>,
@@ -167,6 +173,7 @@ pub(crate) fn revocation_method_provider_from_config(
                 &did_method_provider,
                 &transaction_manager,
                 &revocation_list_repository,
+                &blob_storage_provider,
                 &remote_entity_cache_repository,
                 &wallet_unit_repository,
                 &identifier_repository,

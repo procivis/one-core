@@ -27,17 +27,18 @@ use similar_asserts::assert_eq;
 use uuid::Uuid;
 
 use super::RevocationListProvider;
+use crate::entity::blob::BlobType;
 use crate::entity::credential::CredentialRole;
 use crate::entity::credential_schema::KeyStorageSecurity;
 use crate::entity::managed_instance_attestation;
 use crate::entity::revocation_list::RevocationListFormat;
 use crate::entity::wallet_attestation::AttestationType;
 use crate::test_utilities::{
-    assert_eq_unordered, dummy_organisation, get_dummy_date, insert_credential,
-    insert_credential_schema_to_database, insert_credential_schema_with_revocation_to_database,
-    insert_identifier, insert_organisation_to_database, insert_revocation_list,
-    insert_revocation_list_entry, insert_wallet_instance_to_database,
-    setup_test_data_layer_and_connection,
+    assert_eq_unordered, dummy_organisation, get_dummy_date, insert_blob_to_database,
+    insert_credential, insert_credential_schema_to_database,
+    insert_credential_schema_with_revocation_to_database, insert_identifier,
+    insert_organisation_to_database, insert_revocation_list, insert_revocation_list_entry,
+    insert_wallet_instance_to_database, setup_test_data_layer_and_connection,
 };
 use crate::transaction_context::TransactionManagerImpl;
 
@@ -139,13 +140,17 @@ async fn test_create_revocation_list() {
     let setup = setup().await;
 
     let id = RevocationListId::new();
+    let formatted_list_blob_id =
+        insert_blob_to_database(&setup.db, None, BlobType::RevocationList, None)
+            .await
+            .unwrap();
     let result = setup
         .provider
         .create_revocation_list(RevocationList {
             id,
             created_date: get_dummy_date(),
             last_modified: get_dummy_date(),
-            formatted_list: vec![],
+            formatted_list_blob_id,
             format: StatusListCredentialFormat::Jwt,
             r#type: "BITSTRINGSTATUSLIST".into(),
             purpose: RevocationListPurpose::Revocation,
@@ -193,11 +198,11 @@ async fn test_get_latest_list_by_issuer() {
 async fn test_get_latest_list_by_issuer_picks_highest_sequence_number() {
     let setup = setup().await;
 
-    let new_list = |sequence_number| RevocationList {
+    let new_list = |sequence_number, formatted_list_blob_id| RevocationList {
         id: RevocationListId::new(),
         created_date: get_dummy_date(),
         last_modified: get_dummy_date(),
-        formatted_list: vec![],
+        formatted_list_blob_id,
         format: StatusListCredentialFormat::Jwt,
         r#type: "BITSTRINGSTATUSLIST".into(),
         purpose: RevocationListPurpose::Revocation,
@@ -207,14 +212,23 @@ async fn test_get_latest_list_by_issuer_picks_highest_sequence_number() {
         params: None,
     };
 
+    let blob_ids = [
+        insert_blob_to_database(&setup.db, None, BlobType::RevocationList, None)
+            .await
+            .unwrap(),
+        insert_blob_to_database(&setup.db, None, BlobType::RevocationList, None)
+            .await
+            .unwrap(),
+    ];
+
     setup
         .provider
-        .create_revocation_list(new_list(0))
+        .create_revocation_list(new_list(0, blob_ids[0]))
         .await
         .unwrap();
     let latest_list_id = setup
         .provider
-        .create_revocation_list(new_list(1))
+        .create_revocation_list(new_list(1, blob_ids[1]))
         .await
         .unwrap();
 
@@ -333,14 +347,32 @@ async fn test_get_revocation_lists_by_wallet_instance_attestation() {
 }
 
 #[tokio::test]
-async fn test_update_formatted_list() {
+async fn test_update_params() {
     let setup = setup_with_list().await;
+    let created = setup
+        .provider
+        .get_revocation_list(&setup.list_id)
+        .await
+        .unwrap();
+    assert_eq!(created.params, None);
 
     setup
         .provider
-        .update_formatted_list(&setup.list_id, vec![], None)
+        .update_params(&setup.list_id, vec![1])
         .await
         .unwrap();
+
+    let updated = setup
+        .provider
+        .get_revocation_list(&setup.list_id)
+        .await
+        .unwrap();
+    assert_eq!(updated.params, Some(vec![1]));
+    assert_eq!(
+        updated.formatted_list_blob_id,
+        created.formatted_list_blob_id
+    );
+    assert_eq!(updated.created_date, created.created_date);
 }
 
 #[tokio::test]
@@ -747,7 +779,7 @@ async fn create_dummy_credential(
 }
 
 #[tokio::test]
-async fn test_lock_revocation_lists_returns_lists_ordered_by_id() {
+async fn test_get_revocation_lists_returns_lists_ordered_by_id() {
     let setup = setup_with_list().await;
     let other_list_id = insert_revocation_list(
         &setup.db,
@@ -765,7 +797,7 @@ async fn test_lock_revocation_lists_returns_lists_ordered_by_id() {
 
     let result = setup
         .provider
-        .lock_revocation_lists(&[other_list_id, setup.list_id])
+        .get_revocation_lists(&[other_list_id, setup.list_id])
         .await
         .unwrap();
     assert_eq!(
@@ -775,12 +807,12 @@ async fn test_lock_revocation_lists_returns_lists_ordered_by_id() {
 }
 
 #[tokio::test]
-async fn test_lock_revocation_lists_fails_for_missing_list() {
+async fn test_get_revocation_lists_fails_for_missing_list() {
     let setup = setup_with_list().await;
 
     let result = setup
         .provider
-        .lock_revocation_lists(&[setup.list_id, RevocationListId::new()])
+        .get_revocation_lists(&[setup.list_id, RevocationListId::new()])
         .await;
     assert_matches!(result, Err(DataLayerError::EntityNotFound { .. }));
 }

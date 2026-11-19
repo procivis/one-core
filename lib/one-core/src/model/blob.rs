@@ -38,4 +38,5 @@ pub enum BlobType {
     RegistrationCertificate,
     HistoryMetadata,
     IdentifierLogo,
+    RevocationList,
 }
