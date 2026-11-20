@@ -122,9 +122,11 @@ impl RevocationMethod for CRLRevocation {
         ))
     }
 
-    async fn add_issued_attestation(
+    async fn add_issued_attestation<'a>(
         &self,
         _attestation: &ManagedInstanceAttestation,
+        _issuer: &'a Identifier,
+        _certificate: Option<&'a Certificate>,
     ) -> Result<CredentialRevocationInfo, RevocationError> {
         Err(RevocationError::OperationNotSupported(
             "CRL: attestation revocation not supported".to_string(),

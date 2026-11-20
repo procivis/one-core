@@ -308,8 +308,6 @@ impl OneCore {
             data_provider.get_revocation_list_repository(),
             blob_storage_provider.clone(),
             data_provider.get_remote_entity_cache_repository(),
-            data_provider.get_managed_instance_repository(),
-            data_provider.get_identifier_repository(),
             client.clone(),
         )?;
 

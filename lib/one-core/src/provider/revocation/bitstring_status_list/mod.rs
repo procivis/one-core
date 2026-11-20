@@ -253,9 +253,11 @@ impl RevocationMethod for BitstringStatusList {
         .await
     }
 
-    async fn add_issued_attestation(
+    async fn add_issued_attestation<'a>(
         &self,
         _attestation: &ManagedInstanceAttestation,
+        _issuer: &'a Identifier,
+        _certificate: Option<&'a Certificate>,
     ) -> Result<CredentialRevocationInfo, RevocationError> {
         Err(RevocationError::OperationNotSupported(
             "Attestations not supported".to_string(),

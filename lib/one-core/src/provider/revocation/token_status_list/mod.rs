@@ -29,7 +29,7 @@ use super::utils::{NewRevocationList, store_formatted_list, update_entries_state
 use crate::config::core_config::{BlobStorageType, FormatType, RevocationType};
 use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::mapper::x509::{pem_chain_into_x5c, x5c_into_pem_chain};
-use crate::model::certificate::{Certificate, CertificateState};
+use crate::model::certificate::Certificate;
 use crate::model::credential::Credential;
 use crate::model::did::KeyRole;
 use crate::model::identifier::{Identifier, IdentifierData};
@@ -69,8 +69,6 @@ use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::presentation_formatter::mso_mdoc::try_verify_cose_sign1;
 use crate::provider::provider_directory::InitializationError;
-use crate::repository::identifier_repository::IdentifierRepository;
-use crate::repository::managed_instance_repository::ManagedInstanceRepository;
 use crate::repository::revocation_list_repository::RevocationListRepository;
 use crate::util::key_selection::{CertificateFilter, KeyFilter, KeySelection, SelectedKey};
 use crate::validator::{
@@ -129,8 +127,6 @@ pub struct TokenStatusList {
     http_client: Arc<dyn HttpClient>,
     revocation_list_repository: Arc<dyn RevocationListRepository>,
     blob_storage_provider: Arc<dyn BlobStorageProvider>,
-    wallet_unit_repository: Arc<dyn ManagedInstanceRepository>,
-    identifier_repository: Arc<dyn IdentifierRepository>,
     transaction_manager: Arc<dyn TransactionManager>,
     resolver: Arc<StatusListResolver>,
     params: Params,
@@ -150,8 +146,6 @@ impl TokenStatusList {
         http_client: Arc<dyn HttpClient>,
         revocation_list_repository: Arc<dyn RevocationListRepository>,
         blob_storage_provider: Arc<dyn BlobStorageProvider>,
-        wallet_unit_repository: Arc<dyn ManagedInstanceRepository>,
-        identifier_repository: Arc<dyn IdentifierRepository>,
         transaction_manager: Arc<dyn TransactionManager>,
         client: Arc<dyn HttpClient>,
         params: serde_json::Value,
@@ -195,8 +189,6 @@ impl TokenStatusList {
             http_client,
             revocation_list_repository,
             blob_storage_provider,
-            wallet_unit_repository,
-            identifier_repository,
             transaction_manager,
             resolver: Arc::new(StatusListResolver::new(client)),
             params,
@@ -322,45 +314,12 @@ impl RevocationMethod for TokenStatusList {
             .error_while("extracting token status")?)
     }
 
-    async fn add_issued_attestation(
+    async fn add_issued_attestation<'a>(
         &self,
         attestation: &ManagedInstanceAttestation,
+        issuer: &'a Identifier,
+        certificate: Option<&'a Certificate>,
     ) -> Result<CredentialRevocationInfo, RevocationError> {
-        let wallet_instance = self
-            .wallet_unit_repository
-            .get(&attestation.instance_id)
-            .await
-            .error_while("getting wallet instance")?;
-
-        let issuer_id = wallet_instance
-            .organisation
-            .as_ref()
-            .await?
-            .wallet_provider_issuer
-            .ok_or(RevocationError::MappingError(
-                "Missing wallet_provider_issuer".to_string(),
-            ))?;
-
-        let issuer_identifier = self
-            .identifier_repository
-            .get(issuer_id)
-            .await
-            .error_while("getting identifier")?;
-
-        let issuer_certificate = if let IdentifierData::Certificate(certificates)
-        | IdentifierData::CertificateAuthority(certificates) =
-            &issuer_identifier.data
-        {
-            certificates
-                .as_ref()
-                .await?
-                .iter()
-                .find(|c| c.state == CertificateState::Active)
-                .cloned()
-        } else {
-            None
-        };
-
         let entity_id = match attestation.r#type {
             AttestationType::WalletInstanceAttestation => {
                 RevocationListEntityId::WalletInstanceAttestation(attestation.id)
@@ -370,10 +329,8 @@ impl RevocationMethod for TokenStatusList {
             }
         };
 
-        let result = self
-            .create_entry(entity_id, &issuer_identifier, issuer_certificate.as_ref())
-            .await?;
-        Ok(result.1)
+        let (_, revocation_info) = self.create_entry(entity_id, issuer, certificate).await?;
+        Ok(revocation_info)
     }
 
     async fn add_signature<'a>(

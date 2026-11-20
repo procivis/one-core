@@ -64,10 +64,12 @@ pub trait RevocationMethod: Provider + Send + Sync {
 
     // wallet unit attestation functionality
 
-    /// Issuer: place issued attestation on a status-list
-    async fn add_issued_attestation(
+    /// Issuer: place issued attestation on a status-list of the given issuer
+    async fn add_issued_attestation<'a>(
         &self,
         attestation: &ManagedInstanceAttestation,
+        issuer: &'a Identifier,
+        certificate: Option<&'a Certificate>,
     ) -> Result<CredentialRevocationInfo, RevocationError>;
 
     // Signature functionality

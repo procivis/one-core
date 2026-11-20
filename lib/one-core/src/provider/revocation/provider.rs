@@ -28,8 +28,6 @@ use crate::provider::provider_directory::{InitializationError, ProviderDirectory
 use crate::provider::remote_entity_storage::db_storage::DbStorage;
 use crate::provider::remote_entity_storage::in_memory::InMemoryStorage;
 use crate::provider::remote_entity_storage::{RemoteEntityStorage, RemoteEntityType};
-use crate::repository::identifier_repository::IdentifierRepository;
-use crate::repository::managed_instance_repository::ManagedInstanceRepository;
 use crate::repository::remote_entity_cache_repository::RemoteEntityCacheRepository;
 use crate::repository::revocation_list_repository::RevocationListRepository;
 
@@ -81,8 +79,6 @@ fn initialize_provider(
     revocation_list_repository: &Arc<dyn RevocationListRepository>,
     blob_storage_provider: &Arc<dyn BlobStorageProvider>,
     remote_entity_cache_repository: &Arc<dyn RemoteEntityCacheRepository>,
-    wallet_unit_repository: &Arc<dyn ManagedInstanceRepository>,
-    identifier_repository: &Arc<dyn IdentifierRepository>,
     client: &Arc<dyn HttpClient>,
 ) -> Result<Arc<dyn RevocationMethod>, InitializationError> {
     let revocation_method: Arc<dyn RevocationMethod> = match fields.r#type {
@@ -121,8 +117,6 @@ fn initialize_provider(
             client.clone(),
             revocation_list_repository.clone(),
             blob_storage_provider.clone(),
-            wallet_unit_repository.clone(),
-            identifier_repository.clone(),
             transaction_manager.clone(),
             client.clone(),
             fields.merge_fields(),
@@ -153,8 +147,6 @@ pub(crate) fn revocation_method_provider_from_config(
     revocation_list_repository: Arc<dyn RevocationListRepository>,
     blob_storage_provider: Arc<dyn BlobStorageProvider>,
     remote_entity_cache_repository: Arc<dyn RemoteEntityCacheRepository>,
-    wallet_unit_repository: Arc<dyn ManagedInstanceRepository>,
-    identifier_repository: Arc<dyn IdentifierRepository>,
     client: Arc<dyn HttpClient>,
 ) -> Result<Arc<dyn RevocationMethodProvider>, ConfigValidationError> {
     let config_copy = config.clone();
@@ -175,8 +167,6 @@ pub(crate) fn revocation_method_provider_from_config(
                 &revocation_list_repository,
                 &blob_storage_provider,
                 &remote_entity_cache_repository,
-                &wallet_unit_repository,
-                &identifier_repository,
                 &client,
             )
         },

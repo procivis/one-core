@@ -9,7 +9,8 @@ use super::ProcivisWalletProvider;
 use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::pem_chain_into_x5c;
-use crate::model::identifier::IdentifierData;
+use crate::model::certificate::{Certificate, CertificateState};
+use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::managed_instance::ManagedInstance;
 use crate::model::managed_instance_attestation::{
     ManagedInstanceAttestation, UpdateManagedInstanceAttestationRequest,
@@ -43,6 +44,8 @@ impl ProcivisWalletProvider {
             .verify_pop(&wua_request.proof, self.params.device_auth_leeway_seconds)
             .await
             .error_while("verifying WUA request pop")?;
+
+        let issuer = self.get_issuer(issuer).await?;
 
         let attestation_params = &self.params.wallet_key_attestation;
         let revocation_method = attestation_params
@@ -79,7 +82,11 @@ impl ProcivisWalletProvider {
         let revocation_info = if let Some(revocation_method) = revocation_method {
             Some(
                 revocation_method
-                    .add_issued_attestation(&attestation)
+                    .add_issued_attestation(
+                        &attestation,
+                        &issuer,
+                        status_list_certificate(&issuer).await?.as_ref(),
+                    )
                     .await
                     .error_while("adding attestation")?,
             )
@@ -99,7 +106,7 @@ impl ProcivisWalletProvider {
                 custom_claims: Default::default(),
             });
 
-        let issuer_key = self.get_issuer_key(issuer).await?;
+        let issuer_key = self.get_issuer_key(&issuer).await?;
         let signed_attestation = issuer_key
             .sign_jwt(
                 WUA_JWT_TYPE.to_string(),
@@ -156,6 +163,8 @@ impl ProcivisWalletProvider {
             .await
             .error_while("verifying WIA request pop")?;
 
+        let issuer = self.get_issuer(issuer).await?;
+
         let attestation_params = &self.params.wallet_instance_attestation;
         let revocation_method = attestation_params
             .revocation_method
@@ -191,7 +200,11 @@ impl ProcivisWalletProvider {
         let revocation_info = if let Some(revocation_method) = revocation_method {
             Some(
                 revocation_method
-                    .add_issued_attestation(&attestation)
+                    .add_issued_attestation(
+                        &attestation,
+                        &issuer,
+                        status_list_certificate(&issuer).await?.as_ref(),
+                    )
                     .await
                     .error_while("adding attestation")?,
             )
@@ -211,7 +224,7 @@ impl ProcivisWalletProvider {
                 custom_claims: Default::default(),
             });
 
-        let issuer_key = self.get_issuer_key(issuer).await?;
+        let issuer_key = self.get_issuer_key(&issuer).await?;
         let signed_attestation = issuer_key
             .sign_jwt(
                 WIA_JWT_TYPE.to_string(),
@@ -263,16 +276,21 @@ impl ProcivisWalletProvider {
         })
     }
 
-    async fn get_issuer_key(
+    async fn get_issuer(
         &self,
         issuer_identifier_id: IdentifierId,
-    ) -> Result<IssuerKey, WalletProviderError> {
-        let issuer_identifier = self
+    ) -> Result<Identifier, WalletProviderError> {
+        Ok(self
             .identifier_repository
             .get(issuer_identifier_id)
             .await
-            .error_while("getting identifier")?;
+            .error_while("getting identifier")?)
+    }
 
+    async fn get_issuer_key(
+        &self,
+        issuer_identifier: &Identifier,
+    ) -> Result<IssuerKey, WalletProviderError> {
         let selection = issuer_identifier
             .select_key(
                 KeyFilter::algorithms(vec![KeyAlgorithmType::Ecdsa])
@@ -321,10 +339,7 @@ impl ProcivisWalletProvider {
                 JwtPublicKeyInfo::X5c(x5c)
             }
             IdentifierData::CertificateAuthority(_) => {
-                return Err(WalletProviderError::MappingError(format!(
-                    "Invalid issuer identifier type {}",
-                    issuer_identifier.data.r#type()
-                )));
+                return Err(invalid_issuer_type(issuer_identifier));
             }
         };
 
@@ -379,6 +394,29 @@ impl ProcivisWalletProvider {
     }
 }
 
+async fn status_list_certificate(
+    issuer: &Identifier,
+) -> Result<Option<Certificate>, WalletProviderError> {
+    let certificates = match &issuer.data {
+        IdentifierData::Certificate(certificates) => certificates,
+        IdentifierData::CertificateAuthority(_) => return Err(invalid_issuer_type(issuer)),
+        IdentifierData::Key(_) | IdentifierData::Did(_) => return Ok(None),
+    };
+    Ok(certificates
+        .as_ref()
+        .await?
+        .iter()
+        .find(|certificate| certificate.state == CertificateState::Active)
+        .cloned())
+}
+
+fn invalid_issuer_type(issuer: &Identifier) -> WalletProviderError {
+    WalletProviderError::MappingError(format!(
+        "Invalid issuer identifier type {}",
+        issuer.data.r#type()
+    ))
+}
+
 struct IssuerKey {
     public_key_info: JwtPublicKeyInfo,
     auth_fn: AuthenticationFn,
@@ -422,3 +460,6 @@ impl IssuerKey {
         Ok(SignedAttestation { jwt, hash })
     }
 }
+
+#[cfg(test)]
+mod test;

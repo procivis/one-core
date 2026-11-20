@@ -57,9 +57,11 @@ impl<T: Provider + RevocationMethod + Display + ?Sized> RevocationMethod for Dis
             .await
     }
 
-    async fn add_issued_attestation(
+    async fn add_issued_attestation<'a>(
         &self,
         _attestation: &ManagedInstanceAttestation,
+        _issuer: &'a Identifier,
+        _certificate: Option<&'a Certificate>,
     ) -> Result<CredentialRevocationInfo, RevocationError> {
         self.disabled_error()
     }
@@ -152,11 +154,15 @@ impl RevocationMethod for CapabilityChecked {
             .await
     }
 
-    async fn add_issued_attestation(
+    async fn add_issued_attestation<'a>(
         &self,
         attestation: &ManagedInstanceAttestation,
+        issuer: &'a Identifier,
+        certificate: Option<&'a Certificate>,
     ) -> Result<CredentialRevocationInfo, RevocationError> {
-        self.0.add_issued_attestation(attestation).await
+        self.0
+            .add_issued_attestation(attestation, issuer, certificate)
+            .await
     }
 
     async fn add_signature<'a>(
