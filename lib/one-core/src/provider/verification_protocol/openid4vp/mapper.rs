@@ -264,7 +264,7 @@ pub(crate) async fn format_authorization_request_client_id_scheme_x509<T: Serial
             custom: (),
         },
         payload: JWTPayload {
-            issued_at: Some(now),
+            issued_at: None,
             expires_at: expires_at.or(Some(now.add(Duration::hours(1)))),
             invalid_before: None,
             issuer: None,
@@ -397,7 +397,7 @@ pub(crate) async fn format_authorization_request_client_id_scheme_verifier_attes
             custom: (),
         },
         payload: JWTPayload {
-            issued_at: Some(now),
+            issued_at: None,
             expires_at: expires_at.or(attestation_expires_at),
             invalid_before: None,
             issuer: Some(verifier_did.did.to_string()),
@@ -473,7 +473,7 @@ pub(crate) async fn format_authorization_request_client_id_scheme_did<T: Seriali
             custom: (),
         },
         payload: JWTPayload {
-            issued_at: Some(now),
+            issued_at: None,
             expires_at: expires_at.or(Some(now.add(Duration::hours(1)))),
             invalid_before: None,
             issuer: Some(verifier_did.did.to_string()),
@@ -509,7 +509,7 @@ pub(crate) async fn format_authorization_request_client_id_scheme_redirect_uri<T
             custom: (),
         },
         payload: JWTPayload {
-            issued_at: Some(crate::clock::now_utc()),
+            issued_at: None,
             expires_at: None,
             invalid_before: None,
             issuer: None,

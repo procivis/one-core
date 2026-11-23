@@ -7,6 +7,7 @@ use standardized_types::iana::EncryptionAlgorithm;
 use standardized_types::openid4vp::{
     ClientIdPrefix, ClientMetadata, DirectPostResponse, EncryptedResponse,
 };
+use time::Duration;
 use tracing::warn;
 
 use super::OID4VPFinal1_0Service;
@@ -47,6 +48,10 @@ use crate::service::ssi_validator::validate_verification_protocol_type;
 use crate::util::jwe::decrypt_jwe;
 use crate::util::openid4vp::persist_accepted_proof;
 use crate::validator::{throw_if_proof_state_not_eq, validate_verification_protocol_config_exists};
+
+/// Lifetime of a request object served from the `request_uri`,
+/// see [RFC 9101 section 10.2 (d)](https://www.rfc-editor.org/rfc/rfc9101.html#section-10.2)
+const REQUEST_OBJECT_VALIDITY: Duration = Duration::minutes(1);
 
 impl OID4VPFinal1_0Service {
     pub async fn get_client_request(
@@ -151,6 +156,15 @@ impl OID4VPFinal1_0Service {
         )
         .error_while("generating authorization request")?;
 
+        let request_object_expires_at = crate::clock::now_utc() + REQUEST_OBJECT_VALIDITY;
+        let expires_at = Some(
+            interaction
+                .expires_at
+                .map_or(request_object_expires_at, |interaction_expires_at| {
+                    interaction_expires_at.min(request_object_expires_at)
+                }),
+        );
+
         Ok(match client_id_scheme {
             ClientIdPrefix::RedirectUri => {
                 format_authorization_request_client_id_scheme_redirect_uri(authorization_request)
@@ -168,7 +182,7 @@ impl OID4VPFinal1_0Service {
                     client_id_without_prefix,
                     response_uri.clone(),
                     authorization_request,
-                    interaction.expires_at,
+                    expires_at,
                 )
                 .await
                 .error_while("formatting authorization request")?
@@ -179,7 +193,7 @@ impl OID4VPFinal1_0Service {
                     &self.key_algorithm_provider,
                     &*self.key_provider,
                     authorization_request,
-                    interaction.expires_at,
+                    expires_at,
                 )
                 .await
                 .error_while("formatting authorization request")?
@@ -190,7 +204,7 @@ impl OID4VPFinal1_0Service {
                     &self.key_algorithm_provider,
                     &*self.key_provider,
                     authorization_request,
-                    interaction.expires_at,
+                    expires_at,
                 )
                 .await
                 .error_while("formatting authorization request")?

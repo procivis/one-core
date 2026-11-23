@@ -159,7 +159,7 @@ async fn test_get_client_request_final1_x509_hash_includes_verifier_info() {
     assert_eq!(resp.status(), 200);
     let (_header, payload) = decode_jwt(&resp.text().await);
 
-    assert!(payload["iat"].is_i64());
+    assert!(payload.get("iat").is_none());
     assert!(payload["exp"].is_i64());
     let verifier_info = payload["verifier_info"]
         .as_array()
@@ -270,7 +270,9 @@ async fn test_get_client_request_final1_x5c_header_with_access_certificate() {
         setup_final1_certificate_proof(&["reg-cert-data"], Some(ClientIdSchemeRestEnum::X509Hash))
             .await;
 
+    let before = one_core::clock::now_utc().unix_timestamp();
     let resp = context.api.ssi.get_client_request(proof_id).await;
+    let after = one_core::clock::now_utc().unix_timestamp();
 
     assert_eq!(resp.status(), 200);
     let (header, payload) = decode_jwt(&resp.text().await);
@@ -294,12 +296,8 @@ async fn test_get_client_request_final1_x5c_header_with_access_certificate() {
         "iat must be present in the protected header"
     );
 
-    let proof = context.db.proofs.get(&proof_id.into()).await;
-    let interaction = proof.interaction.as_ref().unwrap().as_ref().await.unwrap();
-    assert_eq!(
-        payload["exp"].as_i64().unwrap(),
-        interaction.expires_at.unwrap().unix_timestamp()
-    );
+    let expires_at = payload["exp"].as_i64().unwrap();
+    assert!((before + 60..=after + 60).contains(&expires_at));
 }
 
 #[tokio::test]
