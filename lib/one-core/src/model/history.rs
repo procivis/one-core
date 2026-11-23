@@ -14,6 +14,7 @@ use url::Url;
 
 use crate::error::{ErrorCode, ErrorCodeMixin};
 use crate::model::common::GetListResponse;
+use crate::model::credential::CredentialStateReason;
 use crate::model::ecosystem::EcosystemOutcomes;
 use crate::model::list_filter::{ListFilterValue, ValueComparison};
 use crate::model::list_query::ListQuery;
@@ -29,6 +30,7 @@ pub enum HistoryMetadata {
     WalletRelyingParty(WalletRelyingPartyMetadata),
     TrustResolution(TrustResolutionMetadata),
     EcosystemsResolved(EcosystemOutcomes),
+    StateReason(CredentialStateReason),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

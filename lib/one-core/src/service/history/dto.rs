@@ -9,6 +9,7 @@ use time::OffsetDateTime;
 
 use crate::error::ErrorCode;
 use crate::model::common::GetListResponse;
+use crate::model::credential::CredentialStateReason;
 use crate::model::ecosystem::EcosystemOutcomes;
 use crate::model::history::{
     History, HistoryAction, HistoryEntityType, HistoryErrorMetadata, HistoryMetadata,
@@ -28,6 +29,7 @@ pub enum HistoryMetadataResponse {
     WalletRelyingParty(WalletRelyingPartyMetadataDTO),
     TrustResolution(TrustResolutionMetadataDTO),
     EcosystemsResolved(EcosystemOutcomes),
+    StateReason(CredentialStateReason),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, From)]

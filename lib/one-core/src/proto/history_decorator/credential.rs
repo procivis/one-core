@@ -8,7 +8,7 @@ use crate::model::credential::{
     UpdateCredentialRequest,
 };
 use crate::model::history::{
-    History, HistoryAction, HistoryEntityType, HistoryErrorMetadata, HistoryMetadata, HistorySource,
+    History, HistoryAction, HistoryEntityType, HistoryMetadata, HistorySource,
 };
 use crate::proto::session_provider::{SessionExt, SessionProvider};
 use crate::repository::credential_repository::CredentialRepository;
@@ -30,13 +30,13 @@ impl CredentialHistoryDecorator {
         &self,
         credential_id: CredentialId,
         action: HistoryAction,
-        error_info: Option<HistoryErrorMetadata>,
+        metadata: Option<HistoryMetadata>,
     ) {
         let credential = self.get_credential(&credential_id).await;
 
         match credential {
             Ok(credential) => {
-                self.create_history_entry_for_credential(&credential, action, error_info)
+                self.create_history_entry_for_credential(&credential, action, metadata)
                     .await;
             }
             _ => {
@@ -51,7 +51,7 @@ impl CredentialHistoryDecorator {
         &self,
         credential: &Credential,
         action: HistoryAction,
-        error_info: Option<HistoryErrorMetadata>,
+        metadata: Option<HistoryMetadata>,
     ) {
         let credential_schema = match credential.common().schema.as_ref().await {
             Ok(schema) => schema,
@@ -73,7 +73,7 @@ impl CredentialHistoryDecorator {
             target: target_from_credential(credential),
             entity_id: Some(credential.common().id.into()),
             entity_type: HistoryEntityType::Credential,
-            metadata: error_info.map(HistoryMetadata::ErrorMetadata),
+            metadata,
             metadata_blob_id: None,
             organisation_id: Some(credential_schema.organisation.id()),
             user: self.session_provider.session().user(),
@@ -148,9 +148,16 @@ impl CredentialRepository for CredentialHistoryDecorator {
         }
 
         if let Some(new_state) = update.state {
+            let state_reason = update.state_reason.map(HistoryMetadata::StateReason);
             if stored.common().state != new_state {
-                self.create_history_entry(credential_id, action_from_state(new_state), error_info)
-                    .await;
+                self.create_history_entry(
+                    credential_id,
+                    action_from_state(new_state),
+                    error_info
+                        .map(HistoryMetadata::ErrorMetadata)
+                        .or_else(|| state_reason.clone()),
+                )
+                .await;
             }
 
             if let Some(additional_event) = match (stored.common().state, new_state) {
@@ -173,7 +180,7 @@ impl CredentialRepository for CredentialHistoryDecorator {
                 }
                 _ => None,
             } {
-                self.create_history_entry(credential_id, additional_event, None)
+                self.create_history_entry(credential_id, additional_event, state_reason)
                     .await;
             }
         }
@@ -271,6 +278,7 @@ mod test {
 
     use super::*;
     use crate::error::ErrorCode;
+    use crate::model::history::HistoryErrorMetadata;
     use crate::proto::session_provider::NoSessionProvider;
     use crate::repository::credential_repository::MockCredentialRepository;
     use crate::repository::history_repository::MockHistoryRepository;

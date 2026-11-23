@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use one_core::model::credential::{CredentialStateEnum, CredentialType};
-use one_core::model::history::HistoryAction;
+use one_core::model::history::{HistoryAction, HistoryMetadata};
 use one_core::model::revocation_list::{RevocationListEntryState, RevocationListPurpose};
 use one_core::repository::DataRepository;
 use serde_json::json;
@@ -1400,4 +1400,30 @@ async fn test_patch_credential_state_reason_success() {
         assert_eq!(resp["state"], expected_state);
         assert_eq!(resp["stateReason"], expected_reason);
     }
+
+    let history = context
+        .db
+        .histories
+        .get_by_entity_id(&credential.common().id.into())
+        .await
+        .values;
+    let reasons_of = |action: HistoryAction| -> Vec<_> {
+        history
+            .iter()
+            .filter(|entry| entry.action == action)
+            .map(|entry| match &entry.metadata {
+                Some(HistoryMetadata::StateReason(reason)) => json!(reason),
+                _ => json!(null),
+            })
+            .collect()
+    };
+    let suspended = reasons_of(HistoryAction::Suspended);
+    assert_eq!(suspended.len(), 2);
+    assert!(suspended.contains(&json!({"description": "lost", "code": 3})));
+    assert!(suspended.contains(&json!(null)));
+    assert_eq!(
+        reasons_of(HistoryAction::Reactivated),
+        [json!({"description": "found"})]
+    );
+    assert!(reasons_of(HistoryAction::Accepted).contains(&json!({"description": "found"})));
 }

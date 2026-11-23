@@ -140,6 +140,8 @@ pub(crate) enum HistoryMetadataRestEnum {
     TrustResolution(#[try_from(infallible)] TrustResolutionMetadataRestDTO),
     /// One entry per ecosystem provider consulted, keyed by provider id.
     EcosystemsResolved(#[try_from(infallible)] EcosystemOutcomesRestDTO),
+    /// Reason given with a credential state change.
+    StateReason(#[try_from(infallible)] serde_json::Value),
 }
 
 #[derive(Debug, Clone, Serialize, From, ToSchema)]
