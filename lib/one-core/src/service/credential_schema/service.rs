@@ -44,8 +44,9 @@ use crate::model::credential_schema::{
 };
 use crate::model::credential_schema_format::CredentialSchemaFormat;
 use crate::model::history::{History, HistoryAction, HistoryEntityType, HistorySource};
-use crate::model::list_filter::ListFilterCondition;
+use crate::model::list_filter::{ListFilterCondition, ListFilterValue, StringMatch};
 use crate::model::organisation::Organisation;
+use crate::model::remote_entity_cache::{CacheType, RemoteEntityCacheEntryFilterValue};
 use crate::proto::credential_schema::dto::CredentialClaimSchemaMappingDTO;
 use crate::proto::session_provider::SessionExt;
 use crate::provider::ProviderExt;
@@ -534,6 +535,7 @@ impl CredentialSchemaService {
             })?;
 
         self.expire_pending_credentials(schema.id).await?;
+        self.clear_issuer_metadata_cache(schema.id).await;
 
         let history = self
             .history_repository
@@ -686,6 +688,23 @@ impl CredentialSchemaService {
                 .error_while("expiring pending credential")?;
         }
         Ok(())
+    }
+
+    /// remove cached entries of issuer metadata
+    async fn clear_issuer_metadata_cache(&self, credential_schema_id: CredentialSchemaId) {
+        if let Err(error) = self
+            .remote_entity_cache_repository
+            .delete_entries(
+                RemoteEntityCacheEntryFilterValue::Types(vec![CacheType::OpenIdMetadataIssuer])
+                    .condition()
+                    & RemoteEntityCacheEntryFilterValue::Key(StringMatch::ends_with(
+                        credential_schema_id.to_string(),
+                    )),
+            )
+            .await
+        {
+            tracing::warn!(%error, "Failed to clear cache entries")
+        }
     }
 
     /// Returns details of a credential schema

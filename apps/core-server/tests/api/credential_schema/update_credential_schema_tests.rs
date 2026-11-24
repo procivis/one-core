@@ -1,8 +1,10 @@
+use mime::Mime;
 use one_core::model::credential::CredentialStateEnum;
 use one_core::model::credential_schema::{TransactionCode, TransactionCodeType};
 use one_core::model::history::HistoryAction;
 use one_core::model::localized_text::LocalizedTextField;
-use serde_json::json;
+use one_core::proto::jwt::Jwt;
+use serde_json::{Value, json};
 use similar_asserts::assert_eq;
 use time::{Duration, OffsetDateTime};
 
@@ -431,4 +433,57 @@ async fn test_update_credential_schema_incomplete_transaction_code() {
     // THEN
     assert_eq!(resp.status(), 400);
     assert_eq!(resp.error_code().await, "BR_0084");
+}
+
+#[tokio::test]
+async fn test_update_credential_schema_changes_issuer_metadata() {
+    // GIVEN
+    let (context, organisation, _, identifier, ..) = TestContext::new_with_did(None).await;
+    let credential_schema = context
+        .db
+        .credential_schemas
+        .create("test schema", &organisation, Default::default())
+        .await;
+    let ecosystem_schema_id = credential_schema.single_format().await.ecosystem_schema_id;
+
+    // only the signed (JWT) issuer metadata is cached
+    let get_schema_displays = async || {
+        let resp = context
+            .api
+            .ssi
+            .openid_credential_issuer_final1(
+                "OPENID4VCI_FINAL1",
+                identifier.id,
+                credential_schema.id,
+                "application/jwt".parse::<Mime>().unwrap().into(),
+            )
+            .await;
+        assert_eq!(resp.status(), 200);
+        let jwt = Jwt::<Value>::decompose_token(&resp.text().await).unwrap();
+        jwt.payload.custom["credential_configurations_supported"][&ecosystem_schema_id]
+            ["credential_metadata"]["display"]
+            .as_array()
+            .unwrap()
+            .to_owned()
+    };
+    let is_updated_display =
+        |display: &Value| display["locale"] == "de" && display["name"] == "Testschema";
+
+    let displays = get_schema_displays().await;
+    assert!(!displays.iter().any(is_updated_display));
+
+    // WHEN
+    let resp = context
+        .api
+        .credential_schemas
+        .patch(
+            &credential_schema.id,
+            json!({ "translations": { "name": { "de": "Testschema" } } }),
+        )
+        .await;
+
+    // THEN
+    assert_eq!(resp.status(), 204);
+    let displays = get_schema_displays().await;
+    assert!(displays.iter().any(is_updated_display));
 }

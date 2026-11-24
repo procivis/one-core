@@ -17,12 +17,14 @@ use crate::repository::credential_repository::CredentialRepository;
 use crate::repository::credential_schema_repository::CredentialSchemaRepository;
 use crate::repository::history_repository::HistoryRepository;
 use crate::repository::organisation_repository::OrganisationRepository;
+use crate::repository::remote_entity_cache_repository::RemoteEntityCacheRepository;
 
 pub struct CredentialSchemaService {
     credential_schema_repository: Arc<dyn CredentialSchemaRepository>,
     credential_repository: Arc<dyn CredentialRepository>,
     history_repository: Arc<dyn HistoryRepository>,
     organisation_repository: Arc<dyn OrganisationRepository>,
+    remote_entity_cache_repository: Arc<dyn RemoteEntityCacheRepository>,
     formatter_provider: Arc<dyn CredentialFormatterProvider>,
     revocation_method_provider: Arc<dyn RevocationMethodProvider>,
     config: Arc<core_config::CoreConfig>,
@@ -41,6 +43,7 @@ impl CredentialSchemaService {
         credential_repository: Arc<dyn CredentialRepository>,
         history_repository: Arc<dyn HistoryRepository>,
         organisation_repository: Arc<dyn OrganisationRepository>,
+        remote_entity_cache_repository: Arc<dyn RemoteEntityCacheRepository>,
         formatter_provider: Arc<dyn CredentialFormatterProvider>,
         revocation_method_provider: Arc<dyn RevocationMethodProvider>,
         config: Arc<core_config::CoreConfig>,
@@ -54,6 +57,7 @@ impl CredentialSchemaService {
             credential_repository,
             history_repository,
             organisation_repository,
+            remote_entity_cache_repository,
             formatter_provider,
             revocation_method_provider,
             config,

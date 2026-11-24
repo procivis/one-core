@@ -52,6 +52,7 @@ use crate::repository::credential_schema_repository::MockCredentialSchemaReposit
 use crate::repository::error::{DataLayerError, EntityKind};
 use crate::repository::history_repository::MockHistoryRepository;
 use crate::repository::organisation_repository::MockOrganisationRepository;
+use crate::repository::remote_entity_cache_repository::MockRemoteEntityCacheRepository;
 use crate::service::common_dto::ListQueryDTO;
 use crate::service::test_utilities::{
     dummy_organisation, generic_config, generic_formatter_capabilities, get_dummy_date,
@@ -87,6 +88,7 @@ fn setup_service(
         Arc::new(MockCredentialRepository::default()),
         Arc::new(MockHistoryRepository::default()),
         Arc::new(organisation_repository),
+        Arc::new(MockRemoteEntityCacheRepository::default()),
         formatter_provider,
         revocation_method_provider,
         config,
@@ -3051,6 +3053,7 @@ async fn test_create_credential_schema_fail_session_org_mismatch() {
         credential_repository: Arc::new(MockCredentialRepository::default()),
         history_repository: Arc::new(MockHistoryRepository::default()),
         organisation_repository: Arc::new(MockOrganisationRepository::default()),
+        remote_entity_cache_repository: Arc::new(MockRemoteEntityCacheRepository::default()),
         formatter_provider: Arc::new(MockCredentialFormatterProvider::default()),
         revocation_method_provider: Arc::new(MockRevocationMethodProvider::default()),
         config: Arc::new(generic_config().core),
@@ -3204,6 +3207,7 @@ async fn test_list_credential_schema_fail_session_org_mismatch() {
         credential_repository: Arc::new(MockCredentialRepository::default()),
         history_repository: Arc::new(MockHistoryRepository::default()),
         organisation_repository: Arc::new(MockOrganisationRepository::default()),
+        remote_entity_cache_repository: Arc::new(MockRemoteEntityCacheRepository::default()),
         formatter_provider: Arc::new(MockCredentialFormatterProvider::default()),
         revocation_method_provider: Arc::new(MockRevocationMethodProvider::default()),
         config: Arc::new(generic_config().core),
@@ -3255,6 +3259,7 @@ async fn test_credential_schema_ops_session_org_mismatch() {
         credential_repository: Arc::new(MockCredentialRepository::default()),
         history_repository: Arc::new(MockHistoryRepository::default()),
         organisation_repository: Arc::new(MockOrganisationRepository::default()),
+        remote_entity_cache_repository: Arc::new(MockRemoteEntityCacheRepository::default()),
         formatter_provider: Arc::new(MockCredentialFormatterProvider::default()),
         revocation_method_provider: Arc::new(MockRevocationMethodProvider::default()),
         config: Arc::new(generic_config().core),

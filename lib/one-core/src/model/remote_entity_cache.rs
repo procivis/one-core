@@ -3,6 +3,8 @@ use shared_types::RemoteEntityCacheEntryId;
 use strum::EnumIter;
 use time::OffsetDateTime;
 
+use super::list_filter::ListFilterValue;
+use crate::model::list_filter::StringMatch;
 use crate::provider::remote_entity_storage::RemoteEntityType;
 
 #[derive(Clone, Debug)]
@@ -39,3 +41,11 @@ pub enum CacheType {
     WalletProviderMetadata,
     RemoteTrustCollection,
 }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RemoteEntityCacheEntryFilterValue {
+    Key(StringMatch),
+    Types(Vec<CacheType>),
+}
+
+impl ListFilterValue for RemoteEntityCacheEntryFilterValue {}

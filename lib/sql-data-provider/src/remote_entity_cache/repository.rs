@@ -1,6 +1,9 @@
 use async_trait::async_trait;
 use autometrics::autometrics;
-use one_core::model::remote_entity_cache::{CacheType, RemoteEntityCacheEntry};
+use one_core::model::list_filter::ListFilterCondition;
+use one_core::model::remote_entity_cache::{
+    CacheType, RemoteEntityCacheEntry, RemoteEntityCacheEntryFilterValue,
+};
 use one_core::repository::error::{DataLayerError, EntityKind};
 use one_core::repository::remote_entity_cache_repository::RemoteEntityCacheRepository;
 use sea_orm::{
@@ -9,6 +12,7 @@ use sea_orm::{
 use shared_types::RemoteEntityCacheEntryId;
 
 use crate::entity::remote_entity_cache;
+use crate::list_query_generic::get_filter_condition;
 use crate::mapper::{to_data_layer_error, to_update_data_layer_error};
 use crate::remote_entity_cache::RemoteEntityCacheProvider;
 use crate::remote_entity_cache::mapper::key_hash;
@@ -88,20 +92,42 @@ impl RemoteEntityCacheRepository for RemoteEntityCacheProvider {
     }
 
     async fn delete_all(&self, r#type: Option<Vec<CacheType>>) -> Result<(), DataLayerError> {
+        let query = remote_entity_cache::Entity::delete_many()
+            // persistent entries are never removed
+            .filter(remote_entity_cache::Column::ExpirationDate.is_not_null())
+            .apply_if(r#type, |query, value| {
+                query.filter(
+                    remote_entity_cache::Column::Type
+                        .is_in(value.into_iter().map(remote_entity_cache::CacheType::from)),
+                )
+            });
+
         self.db
             .tx(async {
-                remote_entity_cache::Entity::delete_many()
-                    .filter(remote_entity_cache::Column::ExpirationDate.is_not_null())
-                    .apply_if(r#type, |query, value| {
-                        query.filter(
-                            remote_entity_cache::Column::Type
-                                .is_in(value.into_iter().map(remote_entity_cache::CacheType::from)),
-                        )
-                    })
+                query
                     .exec(&self.db)
                     .await
-                    .map_err(|e| DataLayerError::Db(e.into()))?;
-                Ok::<_, DataLayerError>(())
+                    .map_err(|e| DataLayerError::Db(e.into()))
+            })
+            .await??;
+        Ok(())
+    }
+
+    async fn delete_entries(
+        &self,
+        filter: ListFilterCondition<RemoteEntityCacheEntryFilterValue>,
+    ) -> Result<(), DataLayerError> {
+        let query = remote_entity_cache::Entity::delete_many()
+            // persistent entries are never removed
+            .filter(remote_entity_cache::Column::ExpirationDate.is_not_null())
+            .filter(get_filter_condition(&filter, &filter));
+
+        self.db
+            .tx(async {
+                query
+                    .exec(&self.db)
+                    .await
+                    .map_err(|e| DataLayerError::Db(e.into()))
             })
             .await??;
         Ok(())

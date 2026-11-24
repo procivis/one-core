@@ -1,7 +1,10 @@
 use shared_types::RemoteEntityCacheEntryId;
 
 use super::error::DataLayerError;
-use crate::model::remote_entity_cache::{CacheType, RemoteEntityCacheEntry};
+use crate::model::list_filter::ListFilterCondition;
+use crate::model::remote_entity_cache::{
+    CacheType, RemoteEntityCacheEntry, RemoteEntityCacheEntryFilterValue,
+};
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
 #[async_trait::async_trait]
@@ -18,6 +21,11 @@ pub trait RemoteEntityCacheRepository: Send + Sync {
     ) -> Result<(), DataLayerError>;
 
     async fn delete_all(&self, r#type: Option<Vec<CacheType>>) -> Result<(), DataLayerError>;
+
+    async fn delete_entries(
+        &self,
+        filter: ListFilterCondition<RemoteEntityCacheEntryFilterValue>,
+    ) -> Result<(), DataLayerError>;
 
     async fn get_by_id(
         &self,

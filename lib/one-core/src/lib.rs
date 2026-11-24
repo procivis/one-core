@@ -757,6 +757,7 @@ impl OneCore {
                 data_provider.get_credential_repository(),
                 data_provider.get_history_repository(),
                 data_provider.get_organisation_repository(),
+                data_provider.get_remote_entity_cache_repository(),
                 credential_formatter_provider.clone(),
                 revocation_method_provider.clone(),
                 config.clone(),

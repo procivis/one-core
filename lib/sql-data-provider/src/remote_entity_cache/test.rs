@@ -1,6 +1,12 @@
-use std::{assert_matches, vec};
+use std::assert_matches;
+use std::collections::HashSet;
 
-use one_core::model::remote_entity_cache::{CacheType, RemoteEntityCacheEntry};
+use one_core::model::list_filter::{
+    ListFilterCondition, ListFilterValue, StringMatch, StringMatchType,
+};
+use one_core::model::remote_entity_cache::{
+    CacheType, RemoteEntityCacheEntry, RemoteEntityCacheEntryFilterValue,
+};
 use one_core::repository::remote_entity_cache_repository::RemoteEntityCacheRepository;
 use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, Set};
 use shared_types::RemoteEntityCacheEntryId;
@@ -251,6 +257,199 @@ async fn test_delete_oldest_context_success() {
     let c2 = get_json_ld_context(&setup.db, &used_days_ago).await;
     assert_matches!(c2, Err(DbErr::RecordNotFound(_)));
     get_json_ld_context(&setup.db, &used_now).await.unwrap();
+}
+
+async fn insert_entry(
+    db: &DatabaseConnection,
+    key: &str,
+    r#type: CacheType,
+    expiration_date: Option<OffsetDateTime>,
+) -> RemoteEntityCacheEntryId {
+    remote_entity_cache::ActiveModel {
+        id: Set(RemoteEntityCacheEntryId::new()),
+        created_date: Set(get_dummy_date()),
+        last_modified: Set(get_dummy_date()),
+        expiration_date: Set(expiration_date),
+        key_hash: Set(key_hash(key)),
+        key: Set(key.to_string()),
+        value: Set(vec![1, 2, 3]),
+        last_used: Set(get_dummy_date()),
+        r#type: Set(r#type.into()),
+        media_type: Set(None),
+    }
+    .insert(db)
+    .await
+    .unwrap()
+    .id
+}
+
+async fn remaining_ids(db: &DatabaseConnection) -> HashSet<RemoteEntityCacheEntryId> {
+    remote_entity_cache::Entity::find()
+        .all(db)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|model| model.id)
+        .collect()
+}
+
+fn key_filter(
+    r#match: StringMatchType,
+    value: &str,
+) -> ListFilterCondition<RemoteEntityCacheEntryFilterValue> {
+    RemoteEntityCacheEntryFilterValue::Key(StringMatch {
+        r#match,
+        value: value.to_string(),
+    })
+    .condition()
+}
+
+#[tokio::test]
+async fn test_delete_entries_by_key_equals() {
+    let setup = setup().await;
+    let expiration = Some(one_core::clock::now_utc() + Duration::days(1));
+
+    insert_entry(
+        &setup.db,
+        "https://a.test/1",
+        CacheType::JsonLdContext,
+        expiration,
+    )
+    .await;
+    let other = insert_entry(
+        &setup.db,
+        "https://a.test/10",
+        CacheType::JsonLdContext,
+        expiration,
+    )
+    .await;
+
+    setup
+        .provider
+        .delete_entries(key_filter(StringMatchType::Equals, "https://a.test/1"))
+        .await
+        .unwrap();
+
+    assert_eq!(remaining_ids(&setup.db).await, HashSet::from([other]));
+}
+
+#[tokio::test]
+async fn test_delete_entries_by_key_prefix_and_types() {
+    let setup = setup().await;
+    let expiration = Some(one_core::clock::now_utc() + Duration::days(1));
+
+    insert_entry(
+        &setup.db,
+        "https://a.test/did",
+        CacheType::DidDocument,
+        expiration,
+    )
+    .await;
+    let other_type = insert_entry(
+        &setup.db,
+        "https://a.test/ctx",
+        CacheType::JsonLdContext,
+        expiration,
+    )
+    .await;
+    let other_key = insert_entry(
+        &setup.db,
+        "https://b.test/did",
+        CacheType::DidDocument,
+        expiration,
+    )
+    .await;
+    let persistent = insert_entry(
+        &setup.db,
+        "https://a.test/persistent",
+        CacheType::DidDocument,
+        None,
+    )
+    .await;
+
+    setup
+        .provider
+        .delete_entries(
+            key_filter(StringMatchType::StartsWith, "https://a.test/")
+                & RemoteEntityCacheEntryFilterValue::Types(vec![
+                    CacheType::DidDocument,
+                    CacheType::VctMetadata,
+                ]),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        remaining_ids(&setup.db).await,
+        HashSet::from([other_type, other_key, persistent])
+    );
+}
+
+#[tokio::test]
+async fn test_delete_entries_or_condition() {
+    let setup = setup().await;
+    let expiration = Some(one_core::clock::now_utc() + Duration::days(1));
+
+    insert_entry(
+        &setup.db,
+        "https://a.test/1",
+        CacheType::JsonLdContext,
+        expiration,
+    )
+    .await;
+    insert_entry(
+        &setup.db,
+        "https://b.test/1",
+        CacheType::X509Crl,
+        expiration,
+    )
+    .await;
+    let kept = insert_entry(
+        &setup.db,
+        "https://c.test/1",
+        CacheType::JsonLdContext,
+        expiration,
+    )
+    .await;
+
+    setup
+        .provider
+        .delete_entries(
+            key_filter(StringMatchType::Contains, "a.test")
+                | RemoteEntityCacheEntryFilterValue::Types(vec![CacheType::X509Crl]),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(remaining_ids(&setup.db).await, HashSet::from([kept]));
+}
+
+#[tokio::test]
+async fn test_delete_entries_empty_filter_keeps_persistent() {
+    let setup = setup().await;
+
+    insert_entry(
+        &setup.db,
+        "https://a.test/1",
+        CacheType::JsonLdContext,
+        Some(one_core::clock::now_utc() + Duration::days(1)),
+    )
+    .await;
+    let persistent = insert_entry(
+        &setup.db,
+        "https://a.test/2",
+        CacheType::JsonLdContext,
+        None,
+    )
+    .await;
+
+    setup
+        .provider
+        .delete_entries(ListFilterCondition::default())
+        .await
+        .unwrap();
+
+    assert_eq!(remaining_ids(&setup.db).await, HashSet::from([persistent]));
 }
 
 #[tokio::test]

@@ -1,12 +1,30 @@
-use one_core::model::remote_entity_cache::RemoteEntityCacheEntry;
+use one_core::model::list_filter::ListFilterCondition;
+use one_core::model::remote_entity_cache::{
+    RemoteEntityCacheEntry, RemoteEntityCacheEntryFilterValue,
+};
 use one_core::repository::error::DataLayerError;
-use sea_orm::Set;
+use sea_orm::sea_query::IntoCondition;
+use sea_orm::{ColumnTrait, Condition, Set};
 use sha2::{Digest, Sha256};
 
 use crate::entity::remote_entity_cache;
+use crate::list_query_generic::{IntoFilterCondition, get_string_match_condition};
 
 pub(crate) fn key_hash(key: &str) -> String {
     hex::encode(Sha256::digest(key))
+}
+
+impl IntoFilterCondition for RemoteEntityCacheEntryFilterValue {
+    fn get_condition(self, _entire_filter: &ListFilterCondition<Self>) -> Condition {
+        match self {
+            Self::Key(string_match) => {
+                get_string_match_condition(remote_entity_cache::Column::Key, string_match)
+            }
+            Self::Types(types) => remote_entity_cache::Column::Type
+                .is_in(types.into_iter().map(remote_entity_cache::CacheType::from))
+                .into_condition(),
+        }
+    }
 }
 
 impl From<RemoteEntityCacheEntry> for remote_entity_cache::ActiveModel {

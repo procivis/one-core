@@ -210,7 +210,10 @@ where
 }
 
 // helpers
-fn get_filter_condition<FilterValue: IntoFilterCondition>(
+/// converts a (nested) filter into a sea-orm condition
+///
+/// For a top-level call, pass the same filter as both arguments.
+pub(crate) fn get_filter_condition<FilterValue: IntoFilterCondition>(
     filter_condition: &ListFilterCondition<FilterValue>,
     entire_filter: &ListFilterCondition<FilterValue>,
 ) -> Condition {
