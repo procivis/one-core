@@ -573,21 +573,20 @@ impl OpenID4VCIFinal1_0 {
                 &issuer_claim_metadata,
             )
             .await?;
-            if translations.is_empty() {
+
+            if translations.is_empty() && schema.layout_properties.is_none() {
                 return Ok(());
             }
+
+            let mut update = UpdateCredentialSchemaRequest::default();
+            if !translations.is_empty() {
+                update.translations = Some(translations);
+            }
+            if let Some(layout_properties) = &schema.layout_properties {
+                update.layout_properties = Some(Some(layout_properties.to_owned()));
+            }
             self.credential_schema_repository
-                .update_credential_schema(
-                    &schema.id,
-                    UpdateCredentialSchemaRequest {
-                        translations: Some(translations),
-                        layout_properties: schema
-                            .layout_properties
-                            .is_some()
-                            .then_some(schema.layout_properties.clone()),
-                        ..Default::default()
-                    },
-                )
+                .update_credential_schema(&schema.id, update)
                 .await
                 .error_while("updating credential schema translations")?;
             Ok::<_, IssuanceProtocolError>(())
