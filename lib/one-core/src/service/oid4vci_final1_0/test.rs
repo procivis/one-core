@@ -396,6 +396,7 @@ fn dummy_credential(
             deleted_at: None,
             redirect_uri: None,
             state,
+            state_reason: None,
             schema: schema.into(),
             interaction: Some(
                 dummy_interaction(None, pre_authorized_code, None, None, None).into(),

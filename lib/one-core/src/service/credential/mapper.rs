@@ -881,6 +881,7 @@ pub(super) fn from_create_request(
         issuance_date: None,
         expires_at,
         state: CredentialStateEnum::Created,
+        state_reason: None,
         last_modified: now,
         deleted_at: None,
         schema: schema.into(),

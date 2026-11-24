@@ -227,6 +227,7 @@ impl CredentialFormatter for SDJWTVCFormatter {
                 deleted_at: None,
                 redirect_uri: None,
                 state: CredentialStateEnum::Accepted,
+                state_reason: None,
                 profile: None,
                 schema: schema.into(),
                 interaction: None,

@@ -37,6 +37,7 @@ async fn test_db_schema_credential() {
             "ecosystem",
             "expires_at",
             "format",
+            "state_reason",
         ])
         .index("index-Credential-CreatedDate", false, &["created_date"])
         .index("index-Credential-Type", false, &["type"])
@@ -232,6 +233,10 @@ async fn test_db_schema_credential() {
         .r#type(ColumnType::Uuid)
         .nullable(true)
         .foreign_key("fk-Credential-Format", "credential_schema_format", "id");
+    credential
+        .column("state_reason")
+        .r#type(ColumnType::JsonBinary)
+        .nullable(true);
 }
 
 #[tokio::test]

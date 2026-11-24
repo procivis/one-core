@@ -312,6 +312,7 @@ fn generic_credential() -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Created,
+            state_reason: None,
             schema: CredentialSchema {
                 expiration: None,
                 ecosystem: None,

@@ -860,6 +860,7 @@ async fn test_get_presentation_definition_v2(
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Accepted,
+            state_reason: None,
             interaction: None,
             profile: None,
         },

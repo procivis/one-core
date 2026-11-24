@@ -445,6 +445,7 @@ fn generic_credential(issuer_identifier: Identifier) -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Created,
+            state_reason: None,
             schema: CredentialSchema {
                 expiration: None,
                 ecosystem: None,

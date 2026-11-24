@@ -667,6 +667,7 @@ async fn dummy_credential() -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Pending,
+            state_reason: None,
             schema: backfill_default_translations(
                 CredentialSchema {
                     expiration: None,

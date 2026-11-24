@@ -67,6 +67,7 @@ pub(crate) async fn credential_from_proved(
             deleted_at: common.deleted_at,
             redirect_uri: common.redirect_uri,
             state: common.state,
+            state_reason: common.state_reason,
             schema: from_provider_schema(
                 common.schema.as_ref().await?.to_owned(),
                 organisation.to_owned(),

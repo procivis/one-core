@@ -377,6 +377,7 @@ impl MigratorTrait for Migrator {
             Box::new(migrations::m20261102_130000_key_public_key_hash::Migration),
             Box::new(migrations::m20261102_140000_holder_interaction_data_v2::Migration),
             Box::new(migrations::m20261117_120000_proof_transport_nullable::Migration),
+            Box::new(migrations::m20261123_120000_credential_state_reason::Migration),
         ]
     }
 }

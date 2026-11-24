@@ -120,6 +120,7 @@ async fn patches_respect_variant_fields(
 
     // Common patches must work for all seven variants, including both batch parents.
     let end = get_dummy_date() + Duration::days(1);
+    let reason = serde_json::Map::from_iter([("description".to_string(), "lost".into())]);
     repository
         .update_credential(
             id,
@@ -131,12 +132,26 @@ async fn patches_respect_variant_fields(
                 state: Some(CredentialStateEnum::Suspended {
                     suspend_end_date: Some(end),
                 }),
+                state_reason: Some(reason.clone()),
                 ..Default::default()
             },
         )
         .await
         .unwrap();
     let stored = row(&setup, id).await;
+    assert_eq!(
+        stored.state_reason,
+        Some(credential::StateReason(reason.clone()))
+    );
+    assert_eq!(
+        repository
+            .get_credential(&id)
+            .await
+            .unwrap()
+            .common()
+            .state_reason,
+        Some(reason)
+    );
     assert_eq!(stored.interaction_id, Some(interaction_id));
     assert_eq!(stored.issuance_date, Some(get_dummy_date()));
     assert_eq!(stored.expires_at, Some(end));
@@ -247,6 +262,7 @@ async fn patches_respect_variant_fields(
             assert_eq!(after.get(column), expected, "{name}");
             assert_eq!(after.state, credential::CredentialState::Accepted);
             assert!(after.suspend_end_date.is_none());
+            assert!(after.state_reason.is_none());
             assert!(after.redirect_uri.is_none());
             repository.get_credential(&id).await.unwrap();
         } else {

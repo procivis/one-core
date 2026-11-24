@@ -831,6 +831,7 @@ pub async fn create_credential(
             deleted_at: params.deleted_at,
             redirect_uri: None,
             state,
+            state_reason: None,
             schema: credential_schema.to_owned().into(),
             interaction: convert_inner(params.interaction),
             profile: None,

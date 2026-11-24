@@ -93,6 +93,7 @@ async fn insert_credential_to_database(
         last_modified: Set(get_dummy_date()),
         issuance_date: Set(None),
         state: Set(CredentialState::Created),
+        state_reason: Set(None),
         suspend_end_date: Set(None),
         deleted_at: if deleted {
             Set(Some(get_dummy_date()))

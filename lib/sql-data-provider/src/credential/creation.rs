@@ -176,7 +176,6 @@ async fn insert_credential_rows(
             )
         });
     for group in [parents, items] {
-        // 30 columns per credential: 25 rows use at most 750 binds.
         for chunk in group.chunks(25) {
             let models = chunk
                 .iter()

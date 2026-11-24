@@ -38,6 +38,7 @@ fn allows_patch(column: Column, role: CredentialRole, kind: CredentialType) -> b
         | Column::InteractionId
         | Column::RedirectUri
         | Column::State
+        | Column::StateReason
         | Column::SuspendEndDate => true,
         Column::IssuerIdentifierId | Column::IssuerCertificateId => matches!(
             (role, kind),

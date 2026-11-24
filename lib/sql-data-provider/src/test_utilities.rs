@@ -142,6 +142,7 @@ pub async fn insert_credential(
         interaction_id: Set(None),
         key_id: Set(key_id),
         state: Set(state.into()),
+        state_reason: Set(None),
         suspend_end_date: Set(suspend_end_date),
         profile: Set(None),
         parent_id: Set(None),

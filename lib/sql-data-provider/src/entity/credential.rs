@@ -1,8 +1,9 @@
 use one_core::model::credential::{
     CredentialRole as ModelCredentialRole, CredentialStateEnum as ModelCredentialStateEnum,
-    CredentialType as ModelCredentialType,
+    CredentialStateReason, CredentialType as ModelCredentialType,
 };
 use one_dto_mapper::{From, Into};
+use sea_orm::FromJsonQueryResult;
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 use shared_types::{
@@ -48,6 +49,8 @@ pub struct Model {
     pub suspend_end_date: Option<OffsetDateTime>,
 
     pub state: CredentialState,
+    #[sea_orm(column_type = "Json")]
+    pub state_reason: Option<StateReason>,
 
     pub profile: Option<String>,
 
@@ -64,6 +67,9 @@ pub struct Model {
 }
 
 impl ActiveModelBehavior for ActiveModel {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FromJsonQueryResult)]
+pub struct StateReason(pub CredentialStateReason);
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {

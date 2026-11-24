@@ -317,6 +317,7 @@ pub fn dummy_credential_with_exchange(exchange: &str) -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Pending,
+            state_reason: None,
             profile: None,
             schema: CredentialSchema {
                 expiration: None,

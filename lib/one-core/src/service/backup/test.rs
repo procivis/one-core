@@ -77,6 +77,7 @@ async fn dummy_unexportable_entities() -> UnexportableEntities {
                 deleted_at: None,
                 redirect_uri: None,
                 state: CredentialStateEnum::Created,
+                state_reason: None,
                 profile: None,
                 schema: backfill_default_translations(
                     CredentialSchema {

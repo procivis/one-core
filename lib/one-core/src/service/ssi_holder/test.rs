@@ -1940,6 +1940,7 @@ fn dummy_credential(organisation_id: Option<OrganisationId>) -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Pending,
+            state_reason: None,
             profile: None,
             schema: crate::model::credential_schema::CredentialSchema {
                 expiration: None,

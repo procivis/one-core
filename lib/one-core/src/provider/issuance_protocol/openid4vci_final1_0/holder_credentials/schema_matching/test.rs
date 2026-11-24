@@ -2089,6 +2089,7 @@ async fn credential(parsed_schema: CredentialSchema, claims: Vec<Claim>) -> Cred
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Created,
+            state_reason: None,
             profile: None,
             schema: parsed_schema.into(),
             interaction: None,

@@ -96,6 +96,7 @@ pub struct CredentialCommon {
     pub ecosystem: Option<EcosystemId>,
     pub schema: Related<CredentialSchema>,
     pub state: CredentialStateEnum,
+    pub state_reason: Option<CredentialStateReason>,
 }
 
 #[derive(Clone, Debug)]
@@ -234,6 +235,8 @@ pub enum CredentialStateEnum {
     Expiring,
     Expired,
 }
+
+pub type CredentialStateReason = serde_json::Map<String, serde_json::Value>;
 
 impl Credential {
     /// Issuer identity and signing key, including issuer batch parents.
@@ -532,6 +535,10 @@ pub struct UpdateCredentialRequest {
     pub key: Option<KeyId>,
     pub redirect_uri: Option<Option<String>>,
     pub state: Option<CredentialStateEnum>,
+    /// Additional context for the `state` update, persisted on the credential.
+    /// Ignored if `state` is `None`.
+    /// If set to `None` during a state update, the field is cleared.
+    pub state_reason: Option<CredentialStateReason>,
     /// Failure context for the history event when transitioning to Error.
     /// Consumed by the history decorator; not stored on the credential.
     pub error_info: Option<HistoryErrorMetadata>,

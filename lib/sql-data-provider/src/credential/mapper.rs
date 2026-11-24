@@ -353,6 +353,7 @@ pub(super) fn credential_from_model(
         deleted_at: credential.deleted_at,
         redirect_uri: credential.redirect_uri,
         state: credential.state.to_model(credential.suspend_end_date),
+        state_reason: credential.state_reason.map(|reason| reason.0),
         profile: credential.profile,
         schema: Related::new(credential.credential_schema_id, schema),
         interaction: credential
@@ -544,6 +545,7 @@ pub(super) fn request_to_active_model(
             .map(|interaction| interaction.id())),
         role: Set(request.role().into()),
         state: Set(common.state.into()),
+        state_reason: Set(common.state_reason.clone().map(credential::StateReason)),
         suspend_end_date: Set(common.state.suspend_end_date()),
         profile: Set(common.profile.clone()),
         parent_id: Set(None),

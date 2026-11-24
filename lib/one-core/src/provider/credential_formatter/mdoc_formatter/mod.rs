@@ -714,6 +714,7 @@ impl CredentialFormatter for MdocFormatter {
                 deleted_at: None,
                 redirect_uri: None,
                 state: CredentialStateEnum::Accepted,
+                state_reason: None,
                 profile: None,
                 schema: credential_schema.into(),
                 interaction: None,

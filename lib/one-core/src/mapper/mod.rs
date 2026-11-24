@@ -216,6 +216,7 @@ pub(crate) fn extracted_credential_to_model(
             last_modified: now,
             deleted_at: None,
             state: CredentialStateEnum::Accepted,
+            state_reason: None,
             profile: None,
             schema: credential_schema.into(),
             redirect_uri: None,

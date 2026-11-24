@@ -237,6 +237,7 @@ async fn generic_credential() -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Created,
+            state_reason: None,
             schema: (backfill_default_translations(
                 CredentialSchema {
                     expiration: None,
@@ -298,6 +299,7 @@ async fn generic_credential_list_entity() -> Credential {
             deleted_at: None,
             redirect_uri: None,
             state: CredentialStateEnum::Created,
+            state_reason: None,
             schema: (backfill_default_translations(
                 CredentialSchema {
                     expiration: None,

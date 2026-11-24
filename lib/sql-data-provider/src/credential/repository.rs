@@ -422,9 +422,13 @@ impl CredentialRepository for CredentialProvider {
             Some(redirect_uri) => Set(redirect_uri),
         };
 
-        let (state, suspend_end_date) = match request.state {
-            None => (NotSet, NotSet),
-            Some(state) => (Set(state.into()), Set(state.suspend_end_date())),
+        let (state, suspend_end_date, state_reason) = match request.state {
+            None => (NotSet, NotSet, NotSet),
+            Some(state) => (
+                Set(state.into()),
+                Set(state.suspend_end_date()),
+                Set(request.state_reason.map(credential::StateReason)),
+            ),
         };
         let consumed_at = from_clearable(request.consumed_at);
 
@@ -468,6 +472,7 @@ impl CredentialRepository for CredentialProvider {
             suspend_end_date,
             consumed_at,
             state,
+            state_reason,
             credential_blob_id,
             wallet_key_attestation_blob_id,
             wallet_instance_attestation_blob_id,

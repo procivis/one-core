@@ -84,6 +84,7 @@ pub(super) fn credential_from_unexportable_model(
             deleted_at: value.deleted_at,
             redirect_uri: value.redirect_uri,
             state: value.state.to_model(value.suspend_end_date),
+            state_reason: None,
             profile: value.profile,
             schema: CredentialSchema {
                 ecosystem: None,
