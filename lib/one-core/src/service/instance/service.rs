@@ -809,10 +809,7 @@ impl InstanceService {
             .generate_key_and_proof(key_storage_id, key_type, organisation, provider_info, None)
             .await?;
 
-        let key_storage = self.key_provider.get_key_storage(key_storage_id)?;
-        let key_handle = key_storage
-            .key_handle(&key)
-            .error_while("getting key handle")?;
+        let key_handle = key.handle(self.key_provider.as_ref())?;
 
         let register_request = RegisterWalletUnitRequestDTO {
             provider: provider_info.name.clone(),

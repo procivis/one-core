@@ -2558,7 +2558,6 @@ impl OpenID4VCIFinal1_0 {
             None,
             self.params.swiyu_mode,
             &*self.key_provider,
-            &*self.key_algorithm_provider,
         )
         .await?)
     }

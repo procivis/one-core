@@ -21,6 +21,7 @@ use crate::model::identifier::Identifier;
 use crate::model::list_filter::ListFilterValue;
 use crate::model::list_query::ListQuery;
 use crate::model::managed_instance_attestation::ManagedInstanceAttestation;
+use crate::model::relation::OptionalRelatedExt;
 use crate::model::revocation_list::{
     RevocationList, RevocationListEntityId, RevocationListEntityInfo,
     RevocationListEntryFilterValue, RevocationListEntryState, RevocationListPurpose,
@@ -398,19 +399,9 @@ impl CRLRevocation {
         ca_certificate: &Certificate,
         revoked_certificates: Vec<(CertificateSerial, OffsetDateTime)>,
     ) -> Result<Vec<u8>, RevocationError> {
-        let key = ca_certificate
-            .key
-            .as_ref()
-            .ok_or(RevocationError::MappingError(
-                "Missing certificate key".to_string(),
-            ))?
-            .as_ref()
-            .await?
-            .to_owned();
+        let key = ca_certificate.key.as_required_ref().await?;
 
-        let key_storage = self.key_provider.get_key_storage(&key.storage_type)?;
-
-        let signing_key = SigningKeyAdapter::new(key, key_storage)
+        let signing_key = SigningKeyAdapter::new(&key, self.key_provider.as_ref())
             .map_err(|e| RevocationError::ValidationError(e.to_string()))?;
 
         let pem = extract_leaf_pem_from_chain(ca_certificate.chain.as_bytes())

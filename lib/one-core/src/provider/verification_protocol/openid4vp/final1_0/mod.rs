@@ -1241,13 +1241,9 @@ impl VerificationProtocol for OpenID4VPFinal1_0 {
             .as_ref()
             .await?;
 
-        let key_agreement_key = select_key_agreement_key_from_proof(
-            proof,
-            self.params.swiyu_mode,
-            &*self.key_provider,
-            &*self.key_algorithm_provider,
-        )
-        .await?;
+        let key_agreement_key =
+            select_key_agreement_key_from_proof(proof, self.params.swiyu_mode, &*self.key_provider)
+                .await?;
 
         let dcql_query = create_dcql_query(
             &proof_schema,

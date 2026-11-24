@@ -128,9 +128,8 @@ impl CsrCreator for CsrCreatorImpl {
     ) -> Result<String, CsrCreationError> {
         self.validate_key_algorithm_for_csr(&key)?;
 
-        let key_storage = self.key_provider.get_key_storage(&key.storage_type)?;
-        let signing_key =
-            SigningKeyAdapter::new(key, key_storage).error_while("creating signing key adapter")?;
+        let signing_key = SigningKeyAdapter::new(&key, self.key_provider.as_ref())
+            .error_while("creating signing key adapter")?;
 
         request_to_certificate_params(request)?
             .serialize_request(&signing_key)?

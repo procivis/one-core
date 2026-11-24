@@ -8,7 +8,6 @@ use standardized_types::openid4vp::{
 use url::Url;
 
 use crate::model::proof::Proof;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::verification_protocol::error::VerificationProtocolError;
 use crate::util::key_agreement::key_agreement_keys;
@@ -94,7 +93,6 @@ pub(crate) async fn select_key_agreement_key_from_proof(
     proof: &Proof,
     swiyu_mode: bool,
     key_provider: &dyn KeyProvider,
-    key_algorithm_provider: &dyn KeyAlgorithmProvider,
 ) -> Result<Option<PublicJwk>, VerificationProtocolError> {
     let Some(verifier_identifier) = proof.verifier_identifier.as_ref() else {
         return Err(VerificationProtocolError::Failed(
@@ -115,7 +113,6 @@ pub(crate) async fn select_key_agreement_key_from_proof(
         Some(verifier_key.id),
         swiyu_mode,
         key_provider,
-        key_algorithm_provider,
     )
     .await?;
 

@@ -49,6 +49,7 @@ impl PublicJwk {
             PublicJwk::Akp(akp) => Some(&akp.alg),
         }
     }
+
     pub fn r#use(&self) -> Option<&JwkUse> {
         match self {
             Self::Ec(val) => val.r#use.as_ref(),
@@ -56,6 +57,16 @@ impl PublicJwk {
             Self::Okp(val) => val.r#use.as_ref(),
             Self::Oct(val) => val.r#use.as_ref(),
             Self::Akp(val) => val.r#use.as_ref(),
+        }
+    }
+
+    pub fn set_use(&mut self, r#use: JwkUse) {
+        match self {
+            Self::Ec(val) => val.r#use = Some(r#use),
+            Self::Rsa(val) => val.r#use = Some(r#use),
+            Self::Okp(val) => val.r#use = Some(r#use),
+            Self::Oct(val) => val.r#use = Some(r#use),
+            Self::Akp(val) => val.r#use = Some(r#use),
         }
     }
 

@@ -27,8 +27,7 @@ pub(super) fn make_keyref(
     key: &Key,
     key_provider: &dyn KeyProvider,
 ) -> Result<KeyRef, DidMethodError> {
-    let storage = key_provider.get_key_storage(&key.storage_type)?;
-    let handle = storage.key_handle(key).error_while("getting key handle")?;
+    let handle = key.handle(key_provider)?;
     let multibase = handle
         .public_key_as_multibase()
         .error_while("getting key multibase")?;

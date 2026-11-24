@@ -42,7 +42,6 @@ use crate::provider::ecosystem::MockEcosystem;
 use crate::provider::ecosystem::directory::MockEcosystemDirectory;
 use crate::provider::ecosystem::error::EcosystemError;
 use crate::provider::ecosystem::model::ProtocolArtifact;
-use crate::provider::key_algorithm::MockKeyAlgorithm;
 use crate::provider::key_algorithm::key::{
     KeyAgreementHandle, KeyHandle, MockPublicKeyAgreementHandle, MockSignaturePublicKeyHandle,
     SignatureKeyHandle,
@@ -517,8 +516,6 @@ async fn test_submit_proof_failed_on_trust_failure() {
 #[tokio::test]
 async fn test_get_client_metadata_success() {
     let mut proof_repository = MockProofRepository::default();
-    let mut key_algorithm = MockKeyAlgorithm::default();
-    let mut key_algorithm_provider = MockKeyAlgorithmProvider::default();
     let mut key_provider = MockKeyProvider::default();
 
     let now = crate::clock::now_utc();
@@ -629,34 +626,6 @@ async fn test_get_client_metadata_success() {
             .expect_get_proof()
             .times(1)
             .return_once(move |_, _| Ok(proof));
-
-        key_algorithm
-            .expect_reconstruct_key()
-            .return_once(|_, _, _| {
-                let signature_key_handle = MockSignaturePublicKeyHandle::default();
-                let mut key_agreement_handle = MockPublicKeyAgreementHandle::default();
-                key_agreement_handle.expect_as_jwk().return_once(|| {
-                    Ok(PublicJwk::Okp(PublicJwkEc {
-                        alg: Some("ECDH-ES".to_string()),
-                        r#use: Some(JwkUse::Encryption),
-                        kid: None,
-                        crv: "123".to_string(),
-                        x: "456".to_string(),
-                        y: None,
-                    }))
-                });
-
-                Ok(KeyHandle::SignatureAndKeyAgreement {
-                    signature: SignatureKeyHandle::PublicKeyOnly(Arc::new(signature_key_handle)),
-                    key_agreement: KeyAgreementHandle::PublicKeyOnly(Arc::new(
-                        key_agreement_handle,
-                    )),
-                })
-            });
-
-        key_algorithm_provider
-            .expect_key_algorithm_from_key()
-            .return_once(|_| Ok(Arc::new(key_algorithm)));
     }
     key_provider.expect_get_key_storage().returning(|_| {
         let mut key_storage = MockKeyStorage::default();
@@ -668,13 +637,25 @@ async fn test_get_client_metadata_success() {
             });
         // the key has to expose a private key agreement handle, otherwise it is not offered
         key_storage.expect_key_handle().returning(|_| {
+            let mut key_agreement_handle = MockPublicKeyAgreementHandle::default();
+            key_agreement_handle.expect_as_jwk().return_once(|| {
+                Ok(PublicJwk::Okp(PublicJwkEc {
+                    alg: Some("ECDH-ES".to_string()),
+                    r#use: Some(JwkUse::Encryption),
+                    kid: None,
+                    crv: "123".to_string(),
+                    x: "456".to_string(),
+                    y: None,
+                }))
+            });
+
             Ok(KeyHandle::SignatureAndKeyAgreement {
                 signature: SignatureKeyHandle::PublicKeyOnly(Arc::new(
                     MockSignaturePublicKeyHandle::default(),
                 )),
                 key_agreement: KeyAgreementHandle::WithPrivateKey {
                     private: Arc::new(MockPrivateKeyAgreementHandle::default()),
-                    public: Arc::new(MockPublicKeyAgreementHandle::default()),
+                    public: Arc::new(key_agreement_handle),
                 },
             })
         });
@@ -702,7 +683,6 @@ async fn test_get_client_metadata_success() {
     });
 
     let service = setup_service(Mocks {
-        key_algorithm_provider,
         key_provider,
         proof_repository,
         protocol_provider,

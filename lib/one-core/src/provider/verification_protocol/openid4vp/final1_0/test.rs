@@ -49,10 +49,9 @@ use crate::provider::credential_formatter::MockCredentialFormatter;
 use crate::provider::credential_formatter::provider::MockCredentialFormatterProvider;
 use crate::provider::did_method::provider::MockDidMethodProvider;
 use crate::provider::ecosystem::directory::MockEcosystemDirectory;
-use crate::provider::key_algorithm::MockKeyAlgorithm;
 use crate::provider::key_algorithm::key::{
-    KeyAgreementHandle, KeyHandle, MockPublicKeyAgreementHandle, MockSignaturePublicKeyHandle,
-    SignatureKeyHandle,
+    KeyAgreementHandle, KeyHandle, MockPublicKeyAgreementHandle, MockSignaturePrivateKeyHandle,
+    MockSignaturePublicKeyHandle, SignatureKeyHandle,
 };
 use crate::provider::key_algorithm::provider::MockKeyAlgorithmProvider;
 use crate::provider::key_storage::MockKeyStorage;
@@ -391,7 +390,7 @@ fn setup_key_agreement_mocks(
     crv: &'static str,
     _key_type: &'static str,
     jwk_constructor: impl FnOnce(PublicJwkEc) -> PublicJwk + Send + 'static,
-) -> (MockKeyAlgorithmProvider, MockKeyProvider, Uuid) {
+) -> (MockKeyProvider, Uuid) {
     let key_id = Uuid::new_v4();
 
     let mut key_storage = MockKeyStorage::new();
@@ -399,14 +398,27 @@ fn setup_key_agreement_mocks(
         .expect_get_capabilities()
         .returning(KeyStorageCapabilities::default);
     // the key has to expose a private key agreement handle, otherwise it is not offered
-    key_storage.expect_key_handle().returning(|_| {
+    key_storage.expect_key_handle().return_once(move |_| {
+        let mut key_agreement = MockPublicKeyAgreementHandle::new();
+        key_agreement.expect_as_jwk().return_once(move || {
+            Ok(jwk_constructor(PublicJwkEc {
+                alg: None,
+                r#use: None,
+                kid: None,
+                crv: crv.to_string(),
+                x: "".to_string(),
+                y: Some("".to_string()),
+            }))
+        });
+
         Ok(KeyHandle::SignatureAndKeyAgreement {
-            signature: SignatureKeyHandle::PublicKeyOnly(Arc::new(
-                MockSignaturePublicKeyHandle::default(),
-            )),
+            signature: SignatureKeyHandle::WithPrivateKey {
+                private: Arc::new(MockSignaturePrivateKeyHandle::default()),
+                public: Arc::new(MockSignaturePublicKeyHandle::default()),
+            },
             key_agreement: KeyAgreementHandle::WithPrivateKey {
                 private: Arc::new(MockPrivateKeyAgreementHandle::default()),
-                public: Arc::new(MockPublicKeyAgreementHandle::default()),
+                public: Arc::new(key_agreement),
             },
         })
     });
@@ -417,36 +429,7 @@ fn setup_key_agreement_mocks(
         .expect_get_key_storage()
         .returning(move |_| Ok(arc.clone()));
 
-    let mut key_algorithm = MockKeyAlgorithm::new();
-    key_algorithm
-        .expect_reconstruct_key()
-        .return_once(move |_, _, _| {
-            let mut key_agreement_handle = MockPublicKeyAgreementHandle::default();
-            key_agreement_handle.expect_as_jwk().return_once(move || {
-                Ok(jwk_constructor(PublicJwkEc {
-                    alg: None,
-                    r#use: Some(JwkUse::Encryption),
-                    kid: None,
-                    crv: crv.to_string(),
-                    x: "".to_string(),
-                    y: Some("".to_string()),
-                }))
-            });
-            Ok(KeyHandle::SignatureAndKeyAgreement {
-                signature: SignatureKeyHandle::PublicKeyOnly(Arc::new(
-                    MockSignaturePublicKeyHandle::default(),
-                )),
-                key_agreement: KeyAgreementHandle::PublicKeyOnly(Arc::new(key_agreement_handle)),
-            })
-        });
-
-    let mut key_algorithm_provider = MockKeyAlgorithmProvider::new();
-    let arc = Arc::new(key_algorithm);
-    key_algorithm_provider
-        .expect_key_algorithm_from_key()
-        .returning(move |_| Ok(arc.clone()));
-
-    (key_algorithm_provider, key_provider, key_id)
+    (key_provider, key_id)
 }
 
 #[tokio::test]
@@ -534,8 +517,7 @@ async fn test_share_proof_direct_post() {
 
 #[tokio::test]
 async fn test_share_proof_direct_post_jwt_ecdsa() {
-    let (key_algorithm_provider, key_provider, key_id) =
-        setup_key_agreement_mocks("P-256", "ECDSA", PublicJwk::Ec);
+    let (key_provider, key_id) = setup_key_agreement_mocks("P-256", "ECDSA", PublicJwk::Ec);
 
     let mut credential_formatter = MockCredentialFormatter::new();
     credential_formatter
@@ -549,7 +531,6 @@ async fn test_share_proof_direct_post_jwt_ecdsa() {
 
     let protocol = setup_protocol(TestInputs {
         key_provider,
-        key_algorithm_provider,
         credential_formatter_provider: formatter_provider,
         ..Default::default()
     });
@@ -613,10 +594,9 @@ async fn test_share_proof_direct_post_jwt_ecdsa() {
 
 #[tokio::test]
 async fn test_share_proof_direct_post_jwt_eddsa() {
-    let (key_algorithm_provider, key_provider, key_id) =
-        setup_key_agreement_mocks("Ed25519", "EDDSA", |data| {
-            PublicJwk::Okp(PublicJwkEc { y: None, ..data })
-        });
+    let (key_provider, key_id) = setup_key_agreement_mocks("Ed25519", "EDDSA", |data| {
+        PublicJwk::Okp(PublicJwkEc { y: None, ..data })
+    });
 
     let mut credential_formatter = MockCredentialFormatter::new();
     credential_formatter
@@ -630,7 +610,6 @@ async fn test_share_proof_direct_post_jwt_eddsa() {
 
     let protocol = setup_protocol(TestInputs {
         key_provider,
-        key_algorithm_provider,
         credential_formatter_provider: formatter_provider,
         ..Default::default()
     });

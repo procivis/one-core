@@ -63,11 +63,7 @@ pub(crate) async fn decrypt_jwe(
     key: &Key,
     key_provider: &dyn KeyProvider,
 ) -> Result<Vec<u8>, NestedError> {
-    let key_handle = key_provider
-        .get_key_storage(&key.storage_type)?
-        .key_handle(key)
-        .error_while("getting key handle")?;
-
+    let key_handle = key.handle(key_provider)?;
     let private_key = key_handle
         .key_agreement()
         .and_then(|key_agreement| key_agreement.private())

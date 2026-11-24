@@ -188,12 +188,7 @@ impl ProofService {
             .await
             .error_while("loading encryption key")?;
 
-        let encryption_key = self
-            .key_provider
-            .get_key_storage(&encryption_key.storage_type)?
-            .key_handle(&encryption_key)
-            .error_while("getting issuer key handle")?;
-
+        let encryption_key = encryption_key.handle(self.key_provider.as_ref())?;
         let encryption_key =
             encryption_key
                 .key_agreement()

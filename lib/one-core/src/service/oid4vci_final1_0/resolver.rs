@@ -310,10 +310,7 @@ async fn sign_metadata<T: Serialize + Send + Sync, H: Serialize + Send + Sync>(
 
     let key_info = match &signing_key {
         SelectedKey::Key(key) => {
-            let key_handle = key_provider
-                .get_key_storage(&key.storage_type)?
-                .key_handle(key)
-                .error_while("getting key handle")?;
+            let key_handle = key.handle(key_provider.as_ref())?;
             Some(JwtPublicKeyInfo::Jwk(
                 key_handle.public_key_as_jwk().error_while("getting JWK")?,
             ))

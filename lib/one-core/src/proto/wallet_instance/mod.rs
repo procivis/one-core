@@ -198,11 +198,7 @@ impl HolderWalletUnitProtoImpl {
             .key_algorithm_from_key(key)
             .error_while("getting key algorithm")?;
 
-        let key_storage = self.key_provider.get_key_storage(&key.storage_type)?;
-
-        let key_handle = key_storage
-            .key_handle(key)
-            .error_while("getting key handle")?;
+        let key_handle = key.handle(self.key_provider.as_ref())?;
 
         Ok((key_handle, key_algorithm))
     }

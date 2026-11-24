@@ -4,18 +4,21 @@ use proc_macros::provider_mock;
 use shared_types::{KeyId, KeyStorageId};
 use standardized_types::jwk::PrivateJwk;
 
+use self::error::KeyStorageError;
 use crate::config::core_config::KeyAlgorithmType;
 use crate::model::key::Key;
 use crate::provider::Provider;
 use crate::provider::key_algorithm::key::KeyHandle;
 
 pub mod azure_vault;
+mod csc;
 mod decorators;
 pub mod error;
 pub mod internal;
 pub mod model;
 pub mod provider;
 pub mod remote_secure_element;
+pub mod secure_element;
 
 /// Generate key pairs and sign via key references.
 #[provider_mock]
@@ -34,42 +37,39 @@ pub trait KeyStorage: Provider + Send + Sync {
         key_id: KeyId,
         key_algorithm: KeyAlgorithmType,
         params: serde_json::Value,
-    ) -> Result<model::StorageGeneratedKey, error::KeyStorageError>;
+    ) -> Result<model::StorageGeneratedKey, KeyStorageError>;
 
     async fn import(
         &self,
         key_id: KeyId,
         key_algorithm: KeyAlgorithmType,
         jwk: PrivateJwk,
-    ) -> Result<model::StorageGeneratedKey, error::KeyStorageError>;
+    ) -> Result<model::StorageGeneratedKey, KeyStorageError>;
 
     /// Access to key operations
-    fn key_handle(&self, key: &Key) -> Result<KeyHandle, error::KeyStorageError>;
+    fn key_handle(&self, key: &Key) -> Result<KeyHandle, KeyStorageError>;
 
     // Generate hardware bound key for wallet unit attestations
     async fn generate_attestation_key(
         &self,
         key_id: KeyId,
         nonce: Option<String>,
-    ) -> Result<model::StorageGeneratedKey, error::KeyStorageError>;
+    ) -> Result<model::StorageGeneratedKey, KeyStorageError>;
 
     /// Generate attestation for a hardware bound key
     async fn generate_attestation(
         &self,
         key: &Key,
         nonce: Option<String>,
-    ) -> Result<Vec<String>, error::KeyStorageError>;
+    ) -> Result<Vec<String>, KeyStorageError>;
 
     // Generate a signed assertion, using a hardware bound attestation key
     async fn sign_with_attestation_key(
         &self,
         key: &Key,
         data: &[u8],
-    ) -> Result<Vec<u8>, error::KeyStorageError>;
+    ) -> Result<Vec<u8>, KeyStorageError>;
 }
-
-mod csc;
-pub mod secure_element;
 
 impl Display for dyn KeyStorage {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {

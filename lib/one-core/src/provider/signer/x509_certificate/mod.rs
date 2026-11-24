@@ -112,7 +112,7 @@ impl Signer for X509CertificateSigner {
                             config_name: self.config_name.to_owned(),
                             revocation_method: self.revocation_method()?,
                         },
-                        self.key_provider.clone(),
+                        self.key_provider.as_ref(),
                     )
                     .await?;
 
@@ -133,7 +133,7 @@ impl Signer for X509CertificateSigner {
 
                 (RequestData::SelfSigned(request), Issuer::Key(key)) => {
                     let mut cert_params = prepare_self_signed_params(request);
-                    let signing_key = signing_key_adapter(*key, &*self.key_provider)?;
+                    let signing_key = signing_key_adapter(&key, &*self.key_provider)?;
 
                     self.prefill_cert_params(&mut cert_params, &signing_key, validity)?;
 

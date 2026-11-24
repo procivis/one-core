@@ -616,7 +616,6 @@ impl OID4VCIFinal1_0Service {
             None,
             params.swiyu_mode,
             &*self.key_provider,
-            &*self.key_algorithm_provider,
         )
         .await?;
 

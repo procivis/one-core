@@ -12,7 +12,9 @@ use super::list_query::ListQuery;
 use super::organisation::Organisation;
 use super::relation::Related;
 use crate::config::core_config::KeyAlgorithmType;
-use crate::error::{ErrorCode, ErrorCodeMixin};
+use crate::error::{ContextWithErrorCode, ErrorCode, ErrorCodeMixin, NestedError};
+use crate::provider::key_algorithm::key::KeyHandle;
+use crate::provider::key_storage::provider::KeyProvider;
 
 #[derive(Debug, Clone, Model)]
 #[cfg_attr(any(test, feature = "mock"), derive(PartialEq))]
@@ -56,6 +58,13 @@ impl Key {
 
     pub fn is_remote(&self) -> bool {
         self.key_reference.is_none()
+    }
+
+    pub fn handle(&self, storage_provider: &dyn KeyProvider) -> Result<KeyHandle, NestedError> {
+        storage_provider
+            .get_key_storage(&self.storage_type)?
+            .key_handle(self)
+            .error_while("getting key handle")
     }
 }
 

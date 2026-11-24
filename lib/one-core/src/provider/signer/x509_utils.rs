@@ -44,7 +44,7 @@ pub(super) async fn prepare_params_and_ca_issuer(
     cert_params: &mut CertificateParams,
     identifier_info: IdentifierInfo<'_>,
     revocation_info: RevocationInfo,
-    key_provider: Arc<dyn KeyProvider>,
+    key_provider: &dyn KeyProvider,
 ) -> Result<CaSigningInfo, SignerError> {
     let mut required_ca_cert_key_usages = vec![KeyUsagePurpose::KeyCertSign];
 
@@ -82,7 +82,7 @@ pub(super) async fn prepare_params_and_ca_issuer(
             .await?
         }
     };
-    let signing_key = signing_key_adapter(*key, &*key_provider)?;
+    let signing_key = signing_key_adapter(&key, key_provider)?;
 
     // The CA issuer (and its issuer-alternative-name extension) borrows the certificate's DER, so it
     // is constructed by the caller which owns the returned `ca_certificate`.
@@ -94,11 +94,10 @@ pub(super) async fn prepare_params_and_ca_issuer(
 }
 
 pub(super) fn signing_key_adapter(
-    key: Key,
+    key: &Key,
     key_provider: &dyn KeyProvider,
 ) -> Result<SigningKeyAdapter, SignerError> {
-    let key_storage = key_provider.get_key_storage(&key.storage_type)?;
-    SigningKeyAdapter::new(key, key_storage)
+    SigningKeyAdapter::new(key, key_provider)
         .error_while("creating signing key adapter")
         .map_err(Into::into)
 }

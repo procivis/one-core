@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use asn1_rs::Oid;
 use ct_codecs::{Base64, Base64UrlSafeNoPadding, Decoder, Encoder};
 use futures::executor::block_on;
@@ -16,7 +14,8 @@ use x509_parser::pem::Pem;
 use crate::config::core_config::KeyAlgorithmType;
 use crate::error::{ContextWithErrorCode, ErrorCode, ErrorCodeMixin, NestedError};
 use crate::model::key::Key;
-use crate::provider::key_storage::KeyStorage;
+use crate::provider::key_algorithm::key::KeyHandle;
+use crate::provider::key_storage::provider::KeyProvider;
 
 /// Converts the arc-slice OID constants of [`standardized_types::x509::oid`] into the
 /// representation the certificate parser works with.
@@ -199,16 +198,15 @@ impl ErrorCodeMixin for RcgenSigningError {
 
 /// adapter for use with the `rcgen` crate
 pub(crate) struct SigningKeyAdapter {
-    key: Key,
+    key: KeyHandle,
     public_key: Vec<u8>,
-    key_storage: Arc<dyn KeyStorage>,
     algorithm: &'static rcgen::SignatureAlgorithm,
 }
 
 impl SigningKeyAdapter {
     pub(crate) fn new(
-        key: Key,
-        key_storage: Arc<dyn KeyStorage>,
+        key: &Key,
+        provider: &dyn KeyProvider,
     ) -> Result<SigningKeyAdapter, RcgenSigningError> {
         let algorithm = match key
             .key_algorithm_type()
@@ -219,15 +217,17 @@ impl SigningKeyAdapter {
             other => return Err(RcgenSigningError::UnsupportedKeyType(other)),
         };
 
+        // public key in uncompressed form
         let public_key = if algorithm == &rcgen::PKCS_ECDSA_P256_SHA256 {
             ECDSASigner::parse_public_key(&key.public_key, false)?
         } else {
             key.public_key.to_owned()
         };
 
+        let key = key.handle(provider)?;
+
         Ok(Self {
             key,
-            key_storage,
             algorithm,
             public_key,
         })
@@ -246,7 +246,6 @@ impl rcgen::PublicKeyData for SigningKeyAdapter {
 
 impl rcgen::SigningKey for SigningKeyAdapter {
     fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, rcgen::Error> {
-        let key_storage = self.key_storage.clone();
         let key = self.key.clone();
         let msg = msg.to_vec();
         let algorithm = self.algorithm;
@@ -256,18 +255,10 @@ impl rcgen::SigningKey for SigningKeyAdapter {
         // requires a multi-thread runtime (tests need the multi_thread flavor)
         block_in_place(|| {
             block_on(async move {
-                let mut signature = key_storage
-                    .key_handle(&key)
-                    .map_err(|error| {
-                        tracing::warn!(%error, "Failed to sign X509 - key handle failure");
-                        rcgen::Error::RemoteKeyError
-                    })?
-                    .sign(&msg)
-                    .await
-                    .map_err(|error| {
-                        tracing::warn!(%error, "Failed to sign X509");
-                        rcgen::Error::RemoteKeyError
-                    })?;
+                let mut signature = key.sign(&msg).await.map_err(|error| {
+                    tracing::warn!(%error, "Failed to sign X509");
+                    rcgen::Error::RemoteKeyError
+                })?;
 
                 // P256 signature must be ASN.1 encoded
                 if algorithm == &rcgen::PKCS_ECDSA_P256_SHA256 {

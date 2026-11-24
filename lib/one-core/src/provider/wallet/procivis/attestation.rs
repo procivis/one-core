@@ -308,11 +308,7 @@ impl ProcivisWalletProvider {
 
         let public_key_info = match &issuer_identifier.data {
             IdentifierData::Key(_) | IdentifierData::Did(_) => {
-                let key_handle = self
-                    .key_provider
-                    .get_key_storage(&issuer_key.storage_type)?
-                    .key_handle(issuer_key)
-                    .error_while("getting issuer key handle")?;
+                let key_handle = issuer_key.handle(self.key_provider.as_ref())?;
                 JwtPublicKeyInfo::Jwk(key_handle.public_key_as_jwk().error_while("creating JWK")?)
             }
             IdentifierData::Certificate(certificates) => {

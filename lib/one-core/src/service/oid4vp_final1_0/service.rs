@@ -116,7 +116,6 @@ impl OID4VPFinal1_0Service {
             &proof,
             self.swiyu_mode(&proof.protocol)?,
             &*self.key_provider,
-            &*self.key_algorithm_provider,
         )
         .await
         .error_while("selecting agreement key")?;
@@ -256,7 +255,6 @@ impl OID4VPFinal1_0Service {
             &proof,
             self.swiyu_mode(&proof.protocol)?,
             &*self.key_provider,
-            &*self.key_algorithm_provider,
         )
         .await
         .error_while("selecting agreement key")?;

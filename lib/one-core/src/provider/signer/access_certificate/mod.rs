@@ -210,7 +210,7 @@ impl Signer for AccessCertificateSigner {
                 config_name: self.config_name.to_owned(),
                 revocation_method: self.revocation_method()?,
             },
-            self.key_provider.clone(),
+            self.key_provider.as_ref(),
         )
         .await?;
 
