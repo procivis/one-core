@@ -128,7 +128,7 @@ impl SignatureService {
                 metadata_blob_id: None,
                 name: signer_name.to_string(),
                 target: Some(issuer.id.to_string()),
-                organisation_id: None,
+                organisation_id: Some(issuer.organisation.id()),
                 user: self.session_provider.session().user(),
             })
             .await
