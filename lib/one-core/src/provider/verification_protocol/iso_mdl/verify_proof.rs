@@ -5,7 +5,7 @@ use std::sync::Arc;
 use shared_types::CredentialSchemaId;
 
 use super::common::to_cbor;
-use crate::config::core_config::{FormatType, VerificationProtocolType};
+use crate::config::core_config::{FormatType, TransportType, VerificationProtocolType};
 use crate::error::ContextWithErrorCode;
 use crate::mapper::{ValidatedProofClaim, extracted_credential_to_model};
 use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
@@ -49,6 +49,7 @@ pub(super) struct ValidatedProofCredential {
 /// validation on verifier's side
 pub(super) async fn validate_proof(
     proof_schema: &ProofSchema,
+    transport_type: TransportType,
     presentation: &str,
     session_transcript: SessionTranscript,
     credential_formatter_provider: &dyn CredentialFormatterProvider,
@@ -85,6 +86,7 @@ pub(super) async fn validate_proof(
                     to_cbor(&session_transcript).error_while("serializing SessionTranscript")?,
                 ),
                 verification_protocol_type: VerificationProtocolType::IsoMdl,
+                transport_type,
                 nonce: None,
                 format_nonce: None,
                 issuance_date: None,

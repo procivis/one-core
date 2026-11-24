@@ -4,7 +4,7 @@ use shared_types::{DidValue, SerializedCredential};
 use standardized_types::jwk::PublicJwk;
 use time::OffsetDateTime;
 
-use crate::config::core_config::{FormatType, VerificationProtocolType};
+use crate::config::core_config::{FormatType, TransportType, VerificationProtocolType};
 use crate::provider::credential_formatter::model::IdentifierDetails;
 use crate::provider::presentation_formatter::mso_mdoc::model::DeviceNamespaces;
 use crate::provider::transaction_data::processed_transaction_data::ProcessedTransactionData;
@@ -64,6 +64,7 @@ pub struct FormatPresentationCtx {
 #[derive(Debug, Clone)]
 pub struct ExtractPresentationCtx {
     pub verification_protocol_type: VerificationProtocolType,
+    pub transport_type: TransportType,
     pub nonce: Option<String>,
     pub format_nonce: Option<String>,
     pub issuance_date: Option<OffsetDateTime>,

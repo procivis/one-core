@@ -46,6 +46,7 @@ pub struct CreateProofTestParams {
     pub engagement: Option<&'static str>,
     pub webhook_destination_url: Option<&'static str>,
     pub transaction_data: Option<Value>,
+    pub transport: Option<Vec<&'static str>>,
 }
 
 #[derive(Debug, Default)]
@@ -92,6 +93,10 @@ impl ProofsApi {
 
         if let Some(transaction_data) = params.transaction_data {
             body["transactionData"] = transaction_data;
+        }
+
+        if let Some(transport) = params.transport {
+            body["transport"] = json!(transport);
         }
 
         self.client.post("/api/proof-request/v1", body).await

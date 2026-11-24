@@ -21,13 +21,14 @@ use crate::fixtures::presentation::{
     typed_w3c_jwt_vc, w3c_jwt_enveloped_presentation,
 };
 use crate::fixtures::{
-    self, create_credential_schema_with_claims, create_proof, create_proof_schema, get_blob,
-    get_proof,
+    create_credential_schema_with_claims, create_interaction, create_proof, create_proof_schema,
+    get_blob, get_proof,
 };
 use crate::utils;
 use crate::utils::context::TestContext;
 use crate::utils::db_clients::credential_schemas::TestingCreateSchemaParams;
 use crate::utils::db_clients::proof_schemas::CreateProofInputSchema;
+use crate::utils::db_clients::proofs::{TestingProofParams, TestingTransport};
 
 const NONCE: &str = "nonce123";
 const RESPONSE_PATH: &str = "/ssi/openid4vp/final-1.0/response";
@@ -80,14 +81,16 @@ impl DirectPostTest {
             inputs,
         )
         .await;
-        let interaction = fixtures::create_interaction(
+        let interaction = create_interaction(
             &self.context.db.db_conn,
             &serde_json::to_vec(&json!({
-                "nonce": NONCE,
+                "standard": {
+                    "nonce": NONCE,
+                    "client_id": "client_id",
+                    "response_uri": "response_uri"
+                },
                 "dcql_query": dcql_query,
-                "client_id": "client_id",
-                "client_id_scheme": "redirect_uri",
-                "response_uri": "response_uri"
+                "client_id_scheme": "redirect_uri"
             }))
             .unwrap(),
             &self.organisation,
@@ -805,4 +808,69 @@ async fn test_direct_post_oversized_body_returns_413() {
         .unwrap();
 
     assert_eq!(response.status(), 413);
+}
+
+#[tokio::test]
+async fn test_direct_post_multiple_transports() {
+    let test = DirectPostTest::new().await;
+    let claims = [string_claim("cat1", true)];
+    let schema = test.jwt_schema("CatSchema", &claims).await;
+    let query = jwt_query(&schema, &claims).await;
+
+    let schema = create_proof_schema(
+        &test.context.db.db_conn,
+        "Direct post proof",
+        &test.organisation,
+        &[CreateProofInputSchema::from((&claims[..], &schema))],
+    )
+    .await;
+    let interaction = create_interaction(
+        &test.context.db.db_conn,
+        &serde_json::to_vec(&json!({
+            "standard": {
+                "nonce": NONCE,
+                "client_id": "client_id",
+                "response_uri": "response_uri"
+            },
+            "dc_api": {
+                "nonce": "dc-api-nonce",
+                "client_id": "client_id",
+                "origin": "origin"
+            },
+            "transport": ["HTTP", "DC_API"],
+            "dcql_query": {"credentials": [query]},
+            "client_id_scheme": "redirect_uri"
+        }))
+        .unwrap(),
+        &test.organisation,
+        InteractionType::Verification,
+    )
+    .await;
+    let proof = test
+        .context
+        .db
+        .proofs
+        .create(
+            ProofStateEnum::Pending,
+            "OPENID4VP_FINAL1",
+            TestingProofParams {
+                role: Some(ProofRole::Verifier),
+                proof_schema: Some(schema),
+                verifier_identifier: Some(test.verifier_identifier.clone()),
+                verifier_key: Some(test.verifier_key.clone()),
+                interaction: Some(interaction),
+                transport: TestingTransport::None,
+                ..Default::default()
+            },
+        )
+        .await;
+
+    let (_, token) = dummy_presentations().await;
+    let response = test
+        .submit(&proof, &json!({query["id"].as_str().unwrap(): [token]}))
+        .await;
+
+    assert_eq!(response.status(), 200);
+    let proof = test.assert_accepted(&proof, &["CAT1"]).await;
+    assert_eq!(proof.transport.unwrap(), "HTTP".into());
 }

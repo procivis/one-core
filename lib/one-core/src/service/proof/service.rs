@@ -25,7 +25,8 @@ use super::validator::{
     validate_verifier_engagement, validate_webhook_url,
 };
 use crate::config::core_config::{
-    BlobStorageType, TransportType, VerificationEngagement, VerificationProtocolType,
+    BlobStorageType, KeyAlgorithmType, TransportType, VerificationEngagement,
+    VerificationProtocolType,
 };
 use crate::config::validator::protocol::{
     validate_identifier, validate_protocol_did_compatibility, validate_protocol_type,
@@ -45,6 +46,7 @@ use crate::model::list_query::ListPagination;
 use crate::model::proof::{
     Proof, ProofRole, ProofStateEnum, SortableProofColumn, UpdateProofRequest,
 };
+use crate::model::relation::OptionalRelatedExt;
 use crate::proto::key_verification::KeyVerification;
 use crate::proto::nfc::static_handover_handler::NfcStaticHandoverHandler;
 use crate::provider::credential_formatter::mdoc_formatter::util::EmbeddedCbor;
@@ -67,7 +69,8 @@ use crate::provider::verification_protocol::iso_mdl::device_engagement::{
 use crate::provider::verification_protocol::iso_mdl::nfc::create_nfc_handover_select_message;
 use crate::provider::verification_protocol::iso_mdl::verifier::IsoMdlVerifier;
 use crate::provider::verification_protocol::openid4vp::model::{
-    CommonVerifierInteractionContent, OpenID4VPHolderInteractionData, TransactionDataRequest,
+    CommonVerifierInteractionContent, OpenID4VPHolderInteractionData,
+    OpenID4VPVerifierInteractionContent, TransactionDataRequest,
 };
 use crate::repository::error::DataLayerError;
 use crate::service::common_dto::{ListQueryDTO, TrustInformationDetailResponseDTO};
@@ -370,9 +373,8 @@ impl ProofService {
             .error_while("getting protocol")?
             .r#type;
 
-        let exchange_protocol = self.protocol_provider.get_protocol(&request.protocol)?;
-
-        let exchange_protocol_capabilities = exchange_protocol.get_capabilities();
+        let protocol = self.protocol_provider.get_protocol(&request.protocol)?;
+        let protocol_capabilities = protocol.get_capabilities();
 
         let verifier_identifier = match request.verifier_identifier_id {
             Some(verifier_identifier_id) => self
@@ -413,7 +415,7 @@ impl ProofService {
             SelectedKey::Certificate { certificate, key } => (*key, Some(*certificate)),
             SelectedKey::Did { did, key } => {
                 validate_protocol_did_compatibility(
-                    &exchange_protocol_capabilities.did_methods,
+                    &protocol_capabilities.did_methods,
                     &did.did_method,
                     &self.config.did,
                 )
@@ -431,7 +433,7 @@ impl ProofService {
         let transport = validate_and_select_transport_type(
             &request.transport,
             &self.config.transport,
-            &exchange_protocol_capabilities,
+            &protocol_capabilities,
         )
         .error_while("validating transport")?;
         let transport_type = match &transport {
@@ -490,7 +492,11 @@ impl ProofService {
             return Err(ProofServiceError::NoKeyWithRole(KeyRole::Authentication));
         }
 
-        if verifier_key.key_type == "BBS_PLUS" {
+        if verifier_key
+            .key_algorithm_type()
+            .error_while("parsing key type")?
+            == KeyAlgorithmType::BbsPlus
+        {
             return Err(ProofServiceError::BBSNotSupported);
         }
 
@@ -504,7 +510,7 @@ impl ProofService {
 
         validate_identifier(
             verifier_identifier.clone(),
-            &exchange_protocol_capabilities.verifier_identifier_types,
+            &protocol_capabilities.verifier_identifier_types,
             &self.config.identifier,
         )
         .error_while("validating identifier")?;
@@ -516,7 +522,6 @@ impl ProofService {
         )
         .await?;
 
-        let mut maybe_interaction = None;
         let (transport, interaction_transports, multiple_transports) = match transport {
             SelectedTransportType::Single(single) => (Some(single.clone()), vec![single], false),
             // for multiple transports we store them in interaction data and leave the transport
@@ -529,7 +534,7 @@ impl ProofService {
             .collect::<Vec<_>>()
             .join(", ");
 
-        if multiple_transports || !request.transaction_data.is_empty() {
+        let maybe_interaction = if multiple_transports || !request.transaction_data.is_empty() {
             let mut transaction_data: Vec<TransactionDataRequest> =
                 Vec::with_capacity(request.transaction_data.len());
             let mut potentially_conflicting_tx_data: HashMap<_, Vec<Vec<CredentialQueryId>>> =
@@ -619,7 +624,7 @@ impl ProofService {
                 common: CommonVerifierInteractionContent { transaction_data },
             };
 
-            maybe_interaction = Some(
+            Some(
                 add_new_interaction(
                     InteractionId::new(),
                     &*self.interaction_repository,
@@ -631,12 +636,14 @@ impl ProofService {
                 )
                 .await
                 .error_while("adding interaction")?,
-            );
-        }
+            )
+        } else {
+            None
+        };
 
         let success_log_detail = format!(
-            "using proof schema `{}` ({}): protocol `{}`, transport `{}`",
-            proof_schema.name, proof_schema.id, request.protocol, transport_log
+            "using proof schema `{}` ({}): protocol `{}`, transport `{transport_log}`",
+            proof_schema.name, proof_schema.id, request.protocol
         );
 
         let ecosystem = request.ecosystem.clone();
@@ -716,7 +723,8 @@ impl ProofService {
         let on_submission_callback = Some(self.get_on_submission_ble_mqtt_callback(*id));
 
         let ShareResponse {
-            data,
+            url,
+            dc_api,
             interaction_id,
             interaction_data,
             expires_at,
@@ -759,7 +767,8 @@ impl ProofService {
         .error_while("clearing interaction")?;
         tracing::info!("Shared proof request {}", proof.id);
         Ok(ShareProofResponseDTO {
-            data: data.into(),
+            url,
+            dc_api,
             expires_at,
         })
     }
@@ -1157,26 +1166,53 @@ impl ProofService {
         )
         .error_while("checking proof state")?;
 
-        let transport = proof
-            .transport
-            .as_ref()
-            .ok_or_else(|| ProofServiceError::Other("Transport not selected".to_string()))?;
-        let transport_type = self
-            .config
-            .transport
-            .get_type(transport)
-            .error_while("getting transport type")?;
-        if transport_type != TransportType::DcApi {
-            return Err(ProofServiceError::Other(format!(
-                "Invalid transport: {transport}"
-            )));
-        }
-
         let protocol_type = self
             .config
             .verification_protocol
             .get_type(&proof.protocol)
             .error_while("getting verification protocol type")?;
+
+        let transports = match &proof.transport {
+            Some(transport) => vec![transport.to_owned()],
+
+            // for multiple transports (e.g. HTTP + DC_API) the proof transport stays unset until
+            // a submission arrives, the requested transports are stored in the interaction data
+            None if protocol_type == VerificationProtocolType::OpenId4VpFinal1_0 => {
+                let interaction = proof.interaction.as_required_ref().await?;
+                let transport =
+                    deserialize_interaction_data::<OpenID4VPVerifierInteractionContent>(
+                        interaction.data.as_ref(),
+                    )
+                    .error_while("parsing interaction data")?
+                    .transport;
+                if transport.is_empty() {
+                    return Err(ProofServiceError::Other("Missing transport".to_string()));
+                }
+                transport
+            }
+            None => {
+                return Err(ProofServiceError::Other(
+                    "Transport not selected".to_string(),
+                ));
+            }
+        };
+
+        let transport_types = transports
+            .iter()
+            .map(|transport| self.config.transport.get_type(transport))
+            .collect::<Result<Vec<_>, _>>()
+            .error_while("getting transport type")?;
+        if !transport_types.contains(&TransportType::DcApi) {
+            return Err(ProofServiceError::Other(format!(
+                "Invalid transport: {}",
+                transports
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
+
         match (protocol_type, response) {
             (
                 VerificationProtocolType::OpenId4VpFinal1_0,

@@ -7,6 +7,7 @@ use super::common::{
     ConnectedPeer, PeerInfo, read_session_message, send_end, send_session_message,
 };
 use super::{ISO_MDL_FLOW, central, central_client_mode, peripheral, peripheral_server_mode};
+use crate::config::core_config::TransportType;
 use crate::error::ContextWithErrorCode;
 use crate::model::interaction::Interaction;
 use crate::model::proof::{Proof, ProofRole, ProofStateEnum, UpdateProofRequest};
@@ -343,6 +344,7 @@ async fn process_proof(
         device_response,
         verifier_session.session_transcript,
         proof,
+        TransportType::Ble,
         interaction,
         credential_formatter_provider.as_ref(),
         presentation_formatter_provider.as_ref(),

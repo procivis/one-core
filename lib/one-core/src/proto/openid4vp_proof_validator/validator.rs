@@ -11,7 +11,7 @@ use standardized_types::openid4vp::dcql::{
 use standardized_types::openid4vp::{DirectPostResponse, VpTokenResponse};
 use standardized_types::x509::KeyIdentifier;
 
-use crate::config::core_config::{DidType, FormatType, VerificationProtocolType};
+use crate::config::core_config::{DidType, FormatType, TransportType, VerificationProtocolType};
 use crate::mapper::NESTED_CLAIM_MARKER;
 use crate::mapper::oidc::map_from_oidc_format_to_core_detailed;
 use crate::mapper::x509::pem_chain_to_authority_key_identifiers;
@@ -69,12 +69,19 @@ impl OpenId4VpProofValidator for OpenId4VpProofValidatorProto {
         proof: &Proof,
         interaction_data: OpenID4VPVerifierInteractionContent,
         protocol_type: VerificationProtocolType,
+        transport_type: TransportType,
     ) -> Result<(ValidatedProofResult, DirectPostResponse), OpenID4VCError> {
         throw_if_proof_state_not_in(proof, &[ProofStateEnum::Pending, ProofStateEnum::Requested])
             .map_err(|e| OpenID4VCError::InvalidProofState(e.to_string()))?;
 
         let proved_claims = self
-            .process_proof_submission_dcql_query(request, proof, interaction_data, protocol_type)
+            .process_proof_submission_dcql_query(
+                request,
+                proof,
+                interaction_data,
+                protocol_type,
+                transport_type,
+            )
             .await?;
 
         Ok((
@@ -113,6 +120,7 @@ impl OpenId4VpProofValidatorProto {
         proof: &Proof,
         interaction_data: OpenID4VPVerifierInteractionContent,
         protocol_type: VerificationProtocolType,
+        transport_type: TransportType,
     ) -> Result<Vec<ValidatedProofClaimDTO>, OpenID4VCError> {
         let VpTokenResponse { vp_token } = submission.submission;
 
@@ -149,22 +157,23 @@ impl OpenId4VpProofValidatorProto {
             let (proof_input_schema, schema_format) =
                 resolve_credential_query_input(&proof_input_schemas, &query_id).await?;
 
+            let context = extract_presentation_ctx_from_interaction_content(
+                &interaction_data,
+                protocol_type,
+                transport_type,
+            );
             let context = if let CredentialFormat::MsoMdoc(_) = dcql_credential_format {
                 ExtractPresentationCtx {
                     format_nonce: submission.mdoc_generated_nonce.clone(),
-                    ..extract_presentation_ctx_from_interaction_content(
-                        &interaction_data,
-                        protocol_type,
-                    )
+                    ..context
                 }
             } else {
-                extract_presentation_ctx_from_interaction_content(&interaction_data, protocol_type)
+                context
             };
 
             let (proved_claims, presented_transaction_data) = self
                 .validate_credential_query(
                     credential_query,
-                    &interaction_data,
                     proof_input_schema,
                     &schema_format,
                     presentation_strings,
@@ -266,7 +275,6 @@ impl OpenId4VpProofValidatorProto {
     async fn validate_credential_query(
         &self,
         credential_query: &CredentialQuery,
-        interaction_data: &OpenID4VPVerifierInteractionContent,
         proof_input_schema: &ProofInputSchema,
         schema_format: &CredentialSchemaFormat,
         presentation_strings: &[String],
@@ -324,7 +332,6 @@ impl OpenId4VpProofValidatorProto {
                     } = self
                         .validate_presentation(
                             presentation_string,
-                            &interaction_data.nonce,
                             &*presentation_formatter,
                             context.clone(),
                         )
@@ -484,10 +491,10 @@ impl OpenId4VpProofValidatorProto {
     async fn validate_presentation(
         &self,
         presentation_string: &str,
-        nonce: &str,
         presentation_formatter: &dyn PresentationFormatter,
         context: ExtractPresentationCtx,
     ) -> Result<ExtractedPresentation, OpenID4VCError> {
+        let nonce = context.nonce.clone();
         let presentation = presentation_formatter
             .extract_presentation(
                 presentation_string,
@@ -510,11 +517,8 @@ impl OpenId4VpProofValidatorProto {
             presentation_formatter.get_leeway(),
         )?;
 
-        if presentation
-            .nonce
-            .as_ref()
-            .is_none_or(|presentation_nonce| presentation_nonce != nonce)
-        {
+        let presentation_nonce = presentation.nonce.as_ref();
+        if presentation_nonce.is_none() || presentation_nonce != nonce.as_ref() {
             return Err(OpenID4VCError::ValidationError(
                 "Nonce not matched".to_string(),
             ));

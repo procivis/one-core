@@ -8,7 +8,7 @@ use standardized_types::jwk::{PublicJwk, PublicJwkEc};
 use time::OffsetDateTime;
 
 use super::SdjwtVCPresentationFormatter;
-use crate::config::core_config::{KeyAlgorithmType, VerificationProtocolType};
+use crate::config::core_config::{KeyAlgorithmType, TransportType, VerificationProtocolType};
 use crate::proto::certificate_validator::MockCertificateValidator;
 use crate::proto::http_client::{
     Method, MockHttpClient, Request, RequestBuilder, Response, StatusCode,
@@ -128,6 +128,7 @@ async fn test_extract_presentation() {
             Box::new(verify_mock),
             ExtractPresentationCtx {
                 verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                transport_type: TransportType::Http,
                 nonce: None,
                 format_nonce: None,
                 issuance_date: None,
@@ -241,6 +242,7 @@ async fn test_extract_presentation_with_holder_binding() {
             Box::new(verify_mock),
             ExtractPresentationCtx {
                 verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                transport_type: TransportType::Http,
                 nonce: Some("1234567890".to_string()),
                 format_nonce: None,
                 issuance_date: None,
@@ -355,6 +357,7 @@ async fn test_extract_presentation_dc_api() {
             Box::new(verify_mock),
             ExtractPresentationCtx {
                 verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                transport_type: TransportType::DcApi,
                 nonce: Some("1234567890".to_string()),
                 format_nonce: None,
                 issuance_date: None,
@@ -460,6 +463,7 @@ async fn test_extract_presentation_with_wrong_nonce() {
             Box::new(verify_mock),
             ExtractPresentationCtx {
                 verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                transport_type: TransportType::Http,
                 nonce: Some("wrong_nonce".to_string()),
                 format_nonce: None,
                 issuance_date: None,

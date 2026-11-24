@@ -63,7 +63,7 @@ use crate::provider::transaction_data::{
     Features, MockTransactionData, TransactionDataCapabilities,
 };
 use crate::provider::verification_protocol::dto::{
-    FormattedCredentialPresentation, InvitationRequest, ShareResponse, ShareResponseData,
+    FormattedCredentialPresentation, InvitationRequest, ShareResponse,
 };
 use crate::provider::verification_protocol::error::VerificationProtocolError;
 use crate::provider::verification_protocol::openid4vp::model::{
@@ -452,7 +452,7 @@ async fn test_share_proof_direct_post() {
     let proof = test_verifier_proof("JWT".into(), None);
 
     let ShareResponse {
-        data,
+        url,
         interaction_id,
         ..
     } = protocol
@@ -467,8 +467,7 @@ async fn test_share_proof_direct_post() {
         .await
         .unwrap();
 
-    let_assert!(ShareResponseData::Url(url) = data);
-    let url: Url = url.parse().unwrap();
+    let url: Url = url.unwrap().parse().unwrap();
     let query_pairs: HashMap<Cow<'_, str>, Cow<'_, str>> = url.query_pairs().collect();
 
     let expected_keys = vec![
@@ -554,7 +553,7 @@ async fn test_share_proof_direct_post_jwt_ecdsa() {
 
     let proof = test_verifier_proof("JWT".into(), Some(key_agreement_key));
 
-    let ShareResponse { data, .. } = protocol
+    let ShareResponse { url, .. } = protocol
         .verifier_share_proof(
             &proof,
             None,
@@ -566,8 +565,7 @@ async fn test_share_proof_direct_post_jwt_ecdsa() {
         .await
         .unwrap();
 
-    let_assert!(ShareResponseData::Url(url) = data);
-    let url: Url = url.parse().unwrap();
+    let url: Url = url.unwrap().parse().unwrap();
     let query_pairs: HashMap<Cow<'_, str>, Cow<'_, str>> = url.query_pairs().collect();
 
     assert_eq!("direct_post.jwt", query_pairs.get("response_mode").unwrap());
@@ -633,7 +631,7 @@ async fn test_share_proof_direct_post_jwt_eddsa() {
 
     let proof = test_verifier_proof("JWT".into(), Some(key_agreement_key));
 
-    let ShareResponse { data, .. } = protocol
+    let ShareResponse { url, .. } = protocol
         .verifier_share_proof(
             &proof,
             None,
@@ -645,8 +643,7 @@ async fn test_share_proof_direct_post_jwt_eddsa() {
         .await
         .unwrap();
 
-    let_assert!(ShareResponseData::Url(url) = data);
-    let url: Url = url.parse().unwrap();
+    let url: Url = url.unwrap().parse().unwrap();
     let query_pairs: HashMap<Cow<'_, str>, Cow<'_, str>> = url.query_pairs().collect();
 
     assert_eq!("direct_post.jwt", query_pairs.get("response_mode").unwrap());

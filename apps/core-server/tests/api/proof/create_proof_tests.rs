@@ -691,6 +691,64 @@ async fn test_create_proof_success_with_webhook_url() {
 }
 
 #[tokio::test]
+async fn test_create_proof_success_openid_final_combined_transports() {
+    // GIVEN
+    let (context, organisation, did, ..) = TestContext::new_with_did(None).await;
+    let credential_schema = context
+        .db
+        .credential_schemas
+        .create("test", &organisation, Default::default())
+        .await;
+    let claim_schema = credential_schema
+        .claim_schemas
+        .as_ref()
+        .await
+        .unwrap()
+        .first()
+        .unwrap()
+        .to_owned();
+
+    let proof_schema = context
+        .db
+        .proof_schemas
+        .create(
+            "test",
+            &organisation,
+            vec![CreateProofInputSchema {
+                claims: vec![CreateProofClaim {
+                    id: claim_schema.id,
+                    key: &claim_schema.key,
+                    required: true,
+                    data_type: &claim_schema.data_type,
+                    array: false,
+                }],
+                credential_schema: &credential_schema,
+            }],
+        )
+        .await;
+
+    // WHEN
+    let resp = context
+        .api
+        .proofs
+        .create(CreateProofTestParams {
+            proof_schema_id: proof_schema.id.to_string().into(),
+            protocol: "OPENID4VP_FINAL1".into(),
+            verifier_did: did.id.to_string().into(),
+            transport: Some(vec!["DC_API", "HTTP"]),
+            ..Default::default()
+        })
+        .await;
+
+    // THEN
+    assert_eq!(resp.status(), 201);
+    let resp: Value = resp.json().await;
+
+    let proof = context.db.proofs.get(&resp["id"].parse()).await;
+    assert_eq!(proof.transport, None);
+}
+
+#[tokio::test]
 async fn test_create_proof_fails_with_engagement_on_non_iso_mdl_protocol() {
     // GIVEN
     let (context, organisation, did, ..) = TestContext::new_with_did(None).await;

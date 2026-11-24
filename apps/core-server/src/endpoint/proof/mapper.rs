@@ -4,8 +4,7 @@ use one_core::provider::verification_protocol::dto::{
 use one_core::service::common_dto::TrustInformationDetailResponseDTO;
 use one_core::service::error::ServiceError;
 use one_core::service::proof::dto::{
-    ProofTransactionDataResponseDTO, ShareProofResponseDTO, ShareProofResponseData,
-    TransactionDataResponseDTO,
+    ProofTransactionDataResponseDTO, ShareProofResponseDTO, TransactionDataResponseDTO,
 };
 use one_dto_mapper::{convert_inner, try_convert_inner};
 use standardized_types::openid4vp::dc_api::DigitalCredential;
@@ -119,25 +118,20 @@ impl TryFrom<ShareProofResponseDTO> for ShareProofResponseRestDTO {
     type Error = ServiceError;
 
     fn try_from(value: ShareProofResponseDTO) -> Result<Self, Self::Error> {
-        let mut result = Self {
-            url: None,
-            request_json: None,
+        let request_json = if let Some(request) = value.dc_api {
+            Some(
+                serde_json::to_string(&request)
+                    .map_err(|e| ServiceError::MappingError(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+
+        Ok(Self {
+            url: value.url,
+            request_json,
             expires_at: value.expires_at,
-        };
-
-        match value.data {
-            ShareProofResponseData::Url(url) => {
-                result.url = Some(url);
-            }
-            ShareProofResponseData::DcApi(request) => {
-                result.request_json = Some(
-                    serde_json::to_string(&request)
-                        .map_err(|e| ServiceError::MappingError(e.to_string()))?,
-                );
-            }
-        };
-
-        Ok(result)
+        })
     }
 }
 

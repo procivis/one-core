@@ -22,7 +22,7 @@ use super::OpenId4VpProofValidator;
 use super::validator::{
     OpenId4VpProofValidatorProto, validate_credential_type, validate_dcql_submission,
 };
-use crate::config::core_config::VerificationProtocolType;
+use crate::config::core_config::{TransportType, VerificationProtocolType};
 use crate::model::claim_schema::ClaimSchema;
 use crate::model::credential_schema_format::CredentialSchemaFormat;
 use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
@@ -54,7 +54,8 @@ use crate::provider::transaction_data::provider::MockTransactionDataProvider;
 use crate::provider::transaction_data::{MockTransactionData, TransactionDataAuthorization};
 use crate::provider::verification_protocol::openid4vp::error::OpenID4VCError;
 use crate::provider::verification_protocol::openid4vp::model::{
-    OpenID4VPVerifierInteractionContent, SubmissionRequestData, TransactionDataRequest,
+    OpenID4VPVerifierInteractionContent, OpenID4VPVerifierStandardInteractionContent,
+    SubmissionRequestData, TransactionDataRequest,
 };
 use crate::service::test_utilities::{
     dummy_claim_schema, dummy_credential_schema, dummy_dcql_query, dummy_did, dummy_identifier,
@@ -121,6 +122,7 @@ async fn test_validate_submission_success_dcql() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap();
@@ -164,6 +166,7 @@ async fn test_validate_submission_suspended_dcql() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await;
     assert!(result.is_err())
@@ -209,6 +212,7 @@ async fn test_validate_submission_incompatible_did_method() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap_err();
@@ -336,13 +340,16 @@ fn test_data(dcql_query: DcqlQuery) -> TestData {
     let credential_type = requested_credential_type(&dcql_query.credentials[0].format);
     let nonce = "7QqBfOcEcydceH6ZrXtu9fhDCvXjtLBv".to_string();
     let interaction_data = OpenID4VPVerifierInteractionContent {
-        nonce: nonce.to_owned(),
+        standard: Some(OpenID4VPVerifierStandardInteractionContent {
+            nonce: nonce.to_owned(),
+            client_id: "client_id".to_string(),
+            response_uri: None,
+        }),
+        dc_api: None,
+        transport: vec![],
         encryption_key: None,
         dcql_query,
-        client_id: "client_id".to_string(),
         client_id_scheme: None,
-        response_uri: None,
-        dc_api_origin: None,
         common: Default::default(),
     };
     let interaction_data_serialized = serde_json::to_vec(&interaction_data).unwrap();
@@ -511,6 +518,7 @@ async fn test_validate_submission_dcql_no_holder_binding() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap();
@@ -577,6 +585,7 @@ async fn credential_of_another_type_is_rejected(
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap_err();
@@ -740,6 +749,7 @@ async fn test_validate_submission_transaction_data_authorized() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap();
@@ -768,6 +778,7 @@ async fn test_validate_submission_transaction_data_missing_evidence() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap_err();
@@ -808,6 +819,7 @@ async fn test_validate_submission_transaction_data_duplicate_entries() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap_err();
@@ -850,6 +862,7 @@ async fn test_validate_submission_transaction_data_unsolicited_evidence() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap_err();
@@ -893,6 +906,7 @@ async fn test_validate_submission_empty_transaction_data_evidence_is_ignored() {
             &test_data.proof,
             test_data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap();
@@ -1127,6 +1141,7 @@ async fn each_format_option_is_accepted_and_persisted_with_its_own_mapping(
             &data.proof,
             data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap()
@@ -1155,6 +1170,7 @@ async fn submitted_alternatives_are_stored_as_separate_credentials() {
             &data.proof,
             data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await
         .unwrap()
@@ -1214,6 +1230,7 @@ async fn claim_sets_accept_any_satisfied_combination_of_claim_query_ids(
             &data.proof,
             data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await;
     assert_eq!(result.is_ok(), accepted);
@@ -1281,6 +1298,7 @@ async fn every_submitted_presentation_is_validated(#[case] holder_binding: bool)
                 &data.proof,
                 data.interaction_data,
                 VerificationProtocolType::OpenId4VpFinal1_0,
+                TransportType::Http,
             )
             .await
             .is_err()
@@ -1298,6 +1316,7 @@ async fn two_alternatives_cannot_both_authorize_the_same_transaction_data() {
             &data.proof,
             data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await;
     assert_matches!(result, Err(OpenID4VCError::ValidationError(_)));
@@ -1322,6 +1341,7 @@ async fn selected_option_cannot_borrow_claims_from_another_format() {
             &data.proof,
             data.interaction_data,
             VerificationProtocolType::OpenId4VpFinal1_0,
+            TransportType::Http,
         )
         .await;
     assert_matches!(
@@ -1354,7 +1374,8 @@ async fn an_unselected_format_cannot_satisfy_a_proof_input() {
                 submission,
                 &data.proof,
                 data.interaction_data,
-                VerificationProtocolType::OpenId4VpFinal1_0
+                VerificationProtocolType::OpenId4VpFinal1_0,
+                TransportType::Http,
             )
             .await
             .is_err()

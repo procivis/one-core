@@ -7,7 +7,7 @@ use super::dto::{
     PresentationVerifyResponse,
 };
 use super::validation::{validate_verifiable_credential, validate_verifiable_presentation};
-use crate::config::core_config::{FormatType, VerificationProtocolType};
+use crate::config::core_config::{FormatType, TransportType, VerificationProtocolType};
 use crate::error::ContextWithErrorCode;
 use crate::model::did::KeyRole;
 use crate::proto::certificate_validator::CertificateValidator;
@@ -285,6 +285,7 @@ impl VCAPIService {
                 verification_fn,
                 ExtractPresentationCtx {
                     verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                    transport_type: TransportType::Http,
                     nonce: None,
                     format_nonce: None,
                     issuance_date: None,

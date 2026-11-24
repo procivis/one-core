@@ -125,13 +125,16 @@ async fn test_submit_proof_validator_failure_only_updates_active_proofs(
     let claim_id = Uuid::new_v4();
     let credential_schema = dummy_credential_schema();
     let interaction_data = OpenID4VPVerifierInteractionContent {
-        nonce: nonce.to_owned(),
+        standard: Some(OpenID4VPVerifierStandardInteractionContent {
+            nonce: nonce.to_owned(),
+            client_id: "client_id".to_string(),
+            response_uri: None,
+        }),
+        dc_api: None,
+        transport: vec![],
         encryption_key: None,
         dcql_query: dummy_dcql_query(true),
-        client_id: "client_id".to_string(),
         client_id_scheme: Some(ClientIdPrefix::RedirectUri),
-        response_uri: None,
-        dc_api_origin: None,
         common: Default::default(),
     };
     let interaction_data_serialized = serde_json::to_vec(&interaction_data).unwrap();
@@ -248,7 +251,7 @@ async fn test_submit_proof_validator_failure_only_updates_active_proofs(
     let mut proof_validator = MockOpenId4VpProofValidator::new();
     proof_validator
         .expect_validate_submission()
-        .returning(|_, _, _, _| Err(OpenID4VCError::ValidationError("failed".to_string())));
+        .returning(|_, _, _, _, _| Err(OpenID4VCError::ValidationError("failed".to_string())));
 
     let service = setup_service(Mocks {
         proof_repository,
@@ -287,13 +290,16 @@ async fn test_submit_proof_failed_on_trust_failure() {
     let claim_id = Uuid::new_v4();
     let credential_schema = dummy_credential_schema();
     let interaction_data = OpenID4VPVerifierInteractionContent {
-        nonce: nonce.to_owned(),
+        standard: Some(OpenID4VPVerifierStandardInteractionContent {
+            nonce: nonce.to_owned(),
+            client_id: "client_id".to_string(),
+            response_uri: None,
+        }),
+        dc_api: None,
+        transport: vec![],
         encryption_key: None,
         dcql_query: dummy_dcql_query(true),
-        client_id: "client_id".to_string(),
         client_id_scheme: Some(ClientIdPrefix::RedirectUri),
-        response_uri: None,
-        dc_api_origin: None,
         common: Default::default(),
     };
     let interaction_data_serialized = serde_json::to_vec(&interaction_data).unwrap();
@@ -423,7 +429,7 @@ async fn test_submit_proof_failed_on_trust_failure() {
     let mut proof_validator = MockOpenId4VpProofValidator::new();
     proof_validator
         .expect_validate_submission()
-        .returning(|_, _, _, _| {
+        .returning(|_, _, _, _, _| {
             let mut credential = dummy_credential();
             credential.common_mut().schema = dummy_credential_schema_with_format("JWT").into();
             assert2::let_assert!(
@@ -596,13 +602,16 @@ async fn test_get_client_metadata_success() {
                 last_modified: now,
                 data: Some(
                     serde_json::to_vec(&OpenID4VPVerifierInteractionContent {
-                        nonce: "nonce".to_string(),
+                        standard: Some(OpenID4VPVerifierStandardInteractionContent {
+                            nonce: "nonce".to_string(),
+                            client_id: "client_id".to_string(),
+                            response_uri: None,
+                        }),
+                        dc_api: None,
+                        transport: vec![],
                         encryption_key: None,
                         dcql_query: dummy_dcql_query(true),
-                        client_id: "client_id".to_string(),
                         client_id_scheme: Some(ClientIdPrefix::RedirectUri),
-                        response_uri: None,
-                        dc_api_origin: None,
                         common: Default::default(),
                     })
                     .unwrap(),

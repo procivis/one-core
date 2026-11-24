@@ -216,6 +216,7 @@ impl ProofService {
                 device_response,
                 session_transcript,
                 proof,
+                TransportType::DcApi,
                 &interaction,
                 self.credential_formatter_provider.as_ref(),
                 self.presentation_formatter_provider.as_ref(),

@@ -86,16 +86,12 @@ pub(crate) struct FormattedCredentialPresentation {
 
 #[derive(Clone, Debug)]
 pub(crate) struct ShareResponse {
-    pub data: ShareResponseData,
+    pub url: Option<String>,
+    pub dc_api: Option<DigitalCredentialGetRequest>,
+
     pub interaction_id: InteractionId,
     pub interaction_data: Option<Vec<u8>>,
     pub expires_at: Option<OffsetDateTime>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) enum ShareResponseData {
-    Url(String),
-    DcApi(DigitalCredentialGetRequest),
 }
 
 #[derive(Clone, Debug)]

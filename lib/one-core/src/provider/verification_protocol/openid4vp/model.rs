@@ -5,7 +5,8 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_with::skip_serializing_none;
 use shared_types::{
-    InteractionId, KeyId, TransactionDataId, TransactionDataType, VerificationProtocolId,
+    InteractionId, KeyId, TransactionDataId, TransactionDataType, TransportId,
+    VerificationProtocolId,
 };
 use standardized_types::jwk::PublicJwk;
 use standardized_types::openid4vp::dcql::{CredentialQueryId, DcqlQuery};
@@ -85,7 +86,6 @@ pub struct OpenID4VPDirectPostRequestDTO {
 }
 
 /// Interaction data used for OpenID4VP on verifier side
-/// - HTTP transport generates this
 ///
 /// Important: This structure is used to deserialize
 /// also from all the other verifier interaction data structures
@@ -93,18 +93,37 @@ pub struct OpenID4VPDirectPostRequestDTO {
 #[skip_serializing_none]
 #[derive(Clone, Deserialize, Serialize, Debug)]
 pub(crate) struct OpenID4VPVerifierInteractionContent {
-    pub nonce: String,
     #[serde(deserialize_with = "deserialize_with_serde_json")]
     pub dcql_query: DcqlQuery,
-    /// with client_id_scheme prefix (for Final 1.0)
-    pub client_id: String,
+
     pub client_id_scheme: Option<ClientIdPrefix>,
+
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transport: Vec<TransportId>,
+    /// present during HTTP, MQTT, BLE transport
+    pub standard: Option<OpenID4VPVerifierStandardInteractionContent>,
     /// present only during DC-API transport
-    pub dc_api_origin: Option<String>,
-    pub response_uri: Option<String>,
+    pub dc_api: Option<OpenID4VPVerifierDcApiInteractionContent>,
+
     pub encryption_key: Option<PublicJwk>,
     #[serde(flatten)]
     pub common: CommonVerifierInteractionContent,
+}
+
+#[derive(Clone, Deserialize, Serialize, Debug)]
+pub(crate) struct OpenID4VPVerifierStandardInteractionContent {
+    /// with client_id_scheme prefix
+    pub client_id: String,
+    pub response_uri: Option<String>,
+    pub nonce: String,
+}
+
+#[derive(Clone, Deserialize, Serialize, Debug)]
+pub(crate) struct OpenID4VPVerifierDcApiInteractionContent {
+    /// with client_id_scheme prefix
+    pub client_id: String,
+    pub origin: String,
+    pub nonce: String,
 }
 
 /// Interaction data that is common between the data created on proof create

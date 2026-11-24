@@ -17,6 +17,7 @@ use crate::error::ContextWithErrorCode;
 use crate::model::proof::Proof;
 use crate::proto::mqtt_client::{MqttClient, MqttTopic};
 use crate::provider::verification_protocol::error::VerificationProtocolError;
+use crate::provider::verification_protocol::openid4vp::model::OpenID4VPVerifierStandardInteractionContent;
 use crate::provider::verification_protocol::openid4vp::proximity_draft00::KeyAgreementKey;
 use crate::provider::verification_protocol::openid4vp::proximity_draft00::async_verifier_flow::{
     HolderResponse, HolderSubmission, ProximityVerifierTransport, SubmissionData,
@@ -235,8 +236,11 @@ impl ProximityVerifierTransport for MqttVerifierTransport {
                 submission,
                 dcql_query,
             } => MQTTOpenID4VPInteractionDataVerifier {
-                nonce,
-                client_id: request.client_id,
+                standard: OpenID4VPVerifierStandardInteractionContent {
+                    nonce,
+                    client_id: request.client_id,
+                    response_uri: None,
+                },
                 mdoc_generated_nonce: None,
                 protocol_data: MQTTVerifierProtocolData::V2 {
                     dcql_query,

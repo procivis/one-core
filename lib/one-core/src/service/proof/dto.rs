@@ -1,4 +1,3 @@
-use one_dto_mapper::From;
 use serde::{Deserialize, Serialize};
 use shared_types::{
     CertificateId, CredentialSchemaId, DidId, EcosystemId, IdentifierId, InteractionId, KeyId,
@@ -14,7 +13,6 @@ use crate::model::common::GetListResponse;
 use crate::model::list_filter::{ListFilterValue, StringMatch, ValueComparison};
 use crate::model::proof::{ExactProofFilterColumn, ProofRole, ProofStateEnum};
 use crate::provider::transaction_data::TransactionDataDisplayValue;
-use crate::provider::verification_protocol::dto::ShareResponseData;
 use crate::provider::verification_protocol::openid4vp::model::CommonVerifierInteractionContent;
 use crate::service::certificate::dto::CertificateResponseDTO;
 use crate::service::credential::dto::{
@@ -231,13 +229,7 @@ pub struct ProposeProofRequestDTO {
 
 #[derive(Clone, Debug)]
 pub struct ShareProofResponseDTO {
-    pub data: ShareProofResponseData,
+    pub url: Option<String>,
+    pub dc_api: Option<DigitalCredentialGetRequest>,
     pub expires_at: Option<OffsetDateTime>,
-}
-
-#[derive(Clone, Debug, From)]
-#[from(ShareResponseData)]
-pub enum ShareProofResponseData {
-    Url(String),
-    DcApi(DigitalCredentialGetRequest),
 }

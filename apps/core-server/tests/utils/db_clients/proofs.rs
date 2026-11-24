@@ -11,7 +11,7 @@ use one_core::model::relation::Related;
 use one_core::repository::credential_repository::CredentialRepository;
 use one_core::repository::proof_repository::ProofRepository;
 use one_dto_mapper::convert_inner;
-use shared_types::{BlobId, CredentialId, EcosystemId, ProofId};
+use shared_types::{BlobId, CredentialId, EcosystemId, ProofId, TransportId};
 use sql_data_provider::test_utilities::get_dummy_date;
 use time::OffsetDateTime;
 
@@ -27,7 +27,7 @@ pub struct TestingProofParams {
     pub interaction: Option<Interaction>,
     pub role: Option<ProofRole>,
     pub claims: Option<Vec<ProofClaim>>,
-    pub transport: Option<String>,
+    pub transport: TestingTransport,
     pub redirect_uri: Option<String>,
     pub verifier_identifier: Option<Identifier>,
     pub verifier_key: Option<Key>,
@@ -37,6 +37,23 @@ pub struct TestingProofParams {
     pub engagement: Option<String>,
     pub webhook_url: Option<String>,
     pub subscriber_information: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub enum TestingTransport {
+    #[default]
+    DefaultHttp,
+    None,
+    Set(TransportId),
+}
+impl From<TestingTransport> for Option<TransportId> {
+    fn from(value: TestingTransport) -> Self {
+        match value {
+            TestingTransport::DefaultHttp => Some("HTTP".into()),
+            TestingTransport::None => None,
+            TestingTransport::Set(transport_id) => Some(transport_id),
+        }
+    }
 }
 
 pub struct ProofsDB {
@@ -103,7 +120,7 @@ impl ProofsDB {
             created_date: params.created_date.unwrap_or(get_dummy_date()),
             last_modified: params.last_modified.unwrap_or(get_dummy_date()),
             protocol: protocol.into(),
-            transport: Some(params.transport.map(Into::into).unwrap_or("HTTP".into())),
+            transport: params.transport.into(),
             redirect_uri: params.redirect_uri,
             state,
             role: params.role.unwrap_or(computed_role),

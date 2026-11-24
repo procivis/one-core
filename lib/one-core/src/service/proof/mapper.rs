@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use itertools::Itertools;
 use one_dto_mapper::convert_inner;
-use shared_types::{CredentialId, CredentialSchemaId, EcosystemId, ProofId, TransportId};
+use shared_types::{BlobId, CredentialId, CredentialSchemaId, EcosystemId, ProofId, TransportId};
 use time::OffsetDateTime;
 
 use super::dto::{
@@ -18,10 +18,11 @@ use crate::error::{ContextWithErrorCode, NestedError};
 use crate::mapper::{NESTED_CLAIM_MARKER, NESTED_CLAIM_MARKER_STR};
 use crate::model::certificate::Certificate;
 use crate::model::claim_schema::ClaimSchema;
+use crate::model::common::LockType;
 use crate::model::credential::Credential;
 use crate::model::credential_schema::CredentialSchema;
 use crate::model::ecosystem::EcosystemOutcomes;
-use crate::model::history::{History, TrustResolutionResult};
+use crate::model::history::{History, HistoryErrorMetadata, TrustResolutionResult};
 use crate::model::identifier::Identifier;
 use crate::model::interaction::Interaction;
 use crate::model::key::Key;
@@ -29,8 +30,9 @@ use crate::model::list_filter::{
     ComparisonType, ListFilterCondition, ListFilterValue, StringMatch, StringMatchType,
     ValueComparison,
 };
-use crate::model::proof::{Proof, ProofClaim, ProofRole, ProofStateEnum};
+use crate::model::proof::{Proof, ProofClaim, ProofRole, ProofStateEnum, UpdateProofRequest};
 use crate::model::proof_schema::{ProofInputClaimSchema, ProofSchema};
+use crate::proto::transaction_manager::TransactionManager;
 use crate::provider::credential_formatter::provider::CredentialFormatterProvider;
 use crate::provider::ecosystem::directory::EcosystemDirectory;
 use crate::provider::ecosystem::model::{TrustDetail, TrustDetailInfo};
@@ -39,6 +41,7 @@ use crate::provider::verification_protocol::openid4vp::model::{
 };
 use crate::repository::credential_repository::CredentialRepository;
 use crate::repository::history_repository::HistoryRepository;
+use crate::repository::proof_repository::ProofRepository;
 use crate::service::certificate::mapper::certificate_to_response_dto;
 use crate::service::common_mapper::recorded_ecosystem_outcomes;
 use crate::service::credential::dto::{
@@ -1024,4 +1027,44 @@ async fn verifier_trust_detail(
         .verifier_trust_details(&proof.id)
         .await
         .error_while("getting trust detail")?)
+}
+
+pub(crate) async fn mark_proof_as_failed(
+    id: &ProofId,
+    proof_blob_id: Option<BlobId>,
+    error_metadata: HistoryErrorMetadata,
+    transaction_manager: &dyn TransactionManager,
+    proof_repository: &dyn ProofRepository,
+) {
+    let result = transaction_manager
+        .tx(async {
+            // A concurrent submission may have completed the proof while this one
+            // was being validated. Serialize this transition with acceptance.
+            let proof = proof_repository
+                .get_proof(id, Some(LockType::Update))
+                .await?;
+            if !matches!(
+                proof.state,
+                ProofStateEnum::Pending | ProofStateEnum::Requested
+            ) {
+                return Ok(());
+            }
+
+            proof_repository
+                .update_proof(
+                    id,
+                    UpdateProofRequest {
+                        state: Some(ProofStateEnum::Error),
+                        proof_blob_id: proof_blob_id.is_some().then_some(proof_blob_id),
+                        ..Default::default()
+                    },
+                    Some(error_metadata),
+                )
+                .await
+        })
+        .await
+        .flatten();
+    if let Err(err) = result {
+        tracing::warn!(%err, "Failed to set proof state to 'ERROR'");
+    }
 }

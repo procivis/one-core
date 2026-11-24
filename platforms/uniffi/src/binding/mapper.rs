@@ -41,7 +41,7 @@ use one_core::service::organisation::dto::{
 use one_core::service::proof::dto::{
     CreateProofRequestDTO, CreateProofRequestTransactionDataDTO, ProofClaimValueDTO,
     ProofDetailResponseDTO, ProofFilterParamsDTO, ShareProofRequestParamsDTO,
-    ShareProofResponseDTO, ShareProofResponseData, TransactionDataResponseDTO,
+    ShareProofResponseDTO, TransactionDataResponseDTO,
 };
 use one_core::service::proof_schema::dto::{
     ImportProofSchemaClaimSchemaDTO, ProofSchemaFilterParamsDTO,
@@ -1242,17 +1242,10 @@ impl TryFrom<ShareProofResponseDTO> for ShareProofResponseBindingDTO {
     type Error = ServiceError;
 
     fn try_from(value: ShareProofResponseDTO) -> Result<Self, Self::Error> {
-        let url = match value.data {
-            ShareProofResponseData::Url(url) => url,
-            ShareProofResponseData::DcApi(_) => {
-                return Err(ServiceError::MappingError(
-                    "Invalid shared data".to_string(),
-                ))?;
-            }
-        };
-
         Ok(Self {
-            url,
+            url: value.url.ok_or(ServiceError::MappingError(
+                "Invalid shared data".to_string(),
+            ))?,
             expires_at: optional_time(value.expires_at),
         })
     }

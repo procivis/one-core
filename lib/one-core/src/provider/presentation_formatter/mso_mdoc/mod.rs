@@ -19,7 +19,9 @@ use self::model::{
     dcapi,
 };
 use self::session_transcript::{Handover, SessionTranscript};
-use crate::config::core_config::{FormatType, KeyAlgorithmType, VerificationProtocolType};
+use crate::config::core_config::{
+    FormatType, KeyAlgorithmType, TransportType, VerificationProtocolType,
+};
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::pem_chain_into_x5c;
 use crate::mapper::{decode_cbor_base64url, encode_cbor_base64url};
@@ -347,7 +349,9 @@ impl MsoMdocPresentationFormatter {
 
         let handover = match &context.verification_protocol_type {
             VerificationProtocolType::OpenId4VpFinal1_0 => {
-                if let Some(dc_api_origin) = &context.dc_api_origin {
+                if context.transport_type == TransportType::DcApi
+                    && let Some(dc_api_origin) = &context.dc_api_origin
+                {
                     Handover::OID4VPDcApi(OID4VPDcApiHandover::compute(
                         dc_api_origin,
                         &nonce,

@@ -12,14 +12,14 @@ use shared_types::{
 };
 use similar_asserts::assert_eq;
 use standardized_types::jwk::{JwkUse, PublicJwk, PublicJwkEc};
-use standardized_types::openid4vp::AuthorizationRequest;
 use standardized_types::openid4vp::dcql::DcqlQuery;
+use standardized_types::openid4vp::{AuthorizationRequest, ClientIdPrefix, DirectPostResponse};
 use uuid::Uuid;
 
 use super::ProofService;
 use super::dto::{
     CreateProofRequestDTO, ProofClaimValueDTO, ProofFilterParamsDTO, ProposeProofRequestDTO,
-    ShareProofRequestDTO, ShareProofResponseData,
+    ShareProofRequestDTO,
 };
 use super::error::ProofServiceError;
 use crate::config::core_config::{
@@ -31,6 +31,7 @@ use crate::mapper::credential::stored_credential_claims;
 use crate::mapper::credential_schema_claim::backfill_default_translations;
 use crate::model::claim::Claim;
 use crate::model::claim_schema::ClaimSchema;
+use crate::model::common::LockType;
 use crate::model::credential::{CredentialRole, CredentialStateEnum, CredentialType};
 use crate::model::credential_schema::{CredentialSchema, KeyStorageSecurity, WalletAttestation};
 use crate::model::credential_schema_format::CredentialSchemaFormat;
@@ -50,10 +51,11 @@ use crate::proto::ecosystem_resolver::EcosystemResolverProto;
 use crate::proto::identifier_creator::MockIdentifierCreator;
 use crate::proto::nfc::hce::{MockNfcHce, NfcHce};
 use crate::proto::notification_scheduler::MockNotificationScheduler;
-use crate::proto::openid4vp_proof_validator::MockOpenId4VpProofValidator;
+use crate::proto::openid4vp_proof_validator::{MockOpenId4VpProofValidator, ValidatedProofResult};
 use crate::proto::session_provider::test::StaticSessionProvider;
 use crate::proto::session_provider::{NoSessionProvider, SessionProvider};
 use crate::proto::transaction_manager::NoTransactionManager;
+use crate::provider::blob_storage::MockBlobStorage;
 use crate::provider::blob_storage::provider::MockBlobStorageProvider;
 use crate::provider::credential_formatter::model::FormatterCapabilities;
 use crate::provider::credential_formatter::provider::MockCredentialFormatterProvider;
@@ -74,7 +76,11 @@ use crate::provider::transaction_data::provider::MockTransactionDataProvider;
 use crate::provider::transaction_data::{MockTransactionData, TransactionDataCapabilities};
 use crate::provider::verification_protocol::MockVerificationProtocol;
 use crate::provider::verification_protocol::dto::{
-    ShareResponse, ShareResponseData, VerificationProtocolCapabilities,
+    ShareResponse, VerificationProtocolCapabilities,
+};
+use crate::provider::verification_protocol::openid4vp::model::{
+    OpenID4VPVerifierDcApiInteractionContent, OpenID4VPVerifierInteractionContent,
+    OpenID4VPVerifierStandardInteractionContent,
 };
 use crate::provider::verification_protocol::openid4vp::proximity_draft00::ble::BLEPeer;
 use crate::provider::verification_protocol::openid4vp::proximity_draft00::ble::model::{
@@ -93,8 +99,8 @@ use crate::repository::proof_schema_repository::MockProofSchemaRepository;
 use crate::service::common_dto::ListQueryDTO;
 use crate::service::proof::dto::CreateProofRequestTransactionDataDTO;
 use crate::service::test_utilities::{
-    CredentialBuilder, claim_schema, claim_with_schema, credential_with_claims, dummy_identifier,
-    dummy_organisation, generic_config, get_dummy_date,
+    CredentialBuilder, claim_schema, claim_with_schema, credential_with_claims, dummy_dcql_query,
+    dummy_identifier, dummy_organisation, generic_config, get_dummy_date,
 };
 
 #[rstest]
@@ -2581,7 +2587,8 @@ async fn test_share_proof_created_success() {
         .once()
         .returning(move |_, _, _| {
             Ok(ShareResponse {
-                data: ShareResponseData::Url(expected_url.to_owned()),
+                url: Some(expected_url.to_owned()),
+                dc_api: None,
                 interaction_id,
                 interaction_data: None,
                 expires_at: Some(expires_at),
@@ -2643,8 +2650,7 @@ async fn test_share_proof_created_success() {
         .await
         .unwrap();
 
-    let_assert!(ShareProofResponseData::Url(url) = result.data);
-    assert_eq!(url, expected_url);
+    assert_eq!(result.url.unwrap(), expected_url);
     assert_eq!(result.expires_at.unwrap(), expires_at);
 }
 
@@ -2688,7 +2694,8 @@ async fn test_share_proof_pending_success() {
         .once()
         .returning(move |_, _, _| {
             Ok(ShareResponse {
-                data: ShareResponseData::Url(expected_url.to_owned()),
+                url: Some(expected_url.to_owned()),
+                dc_api: None,
                 interaction_id,
                 interaction_data: None,
                 expires_at: Some(expires_at),
@@ -2800,7 +2807,8 @@ async fn test_share_proof_interaction_expired_success() {
         .once()
         .returning(move |_, _, _| {
             Ok(ShareResponse {
-                data: ShareResponseData::Url(expected_url.to_owned()),
+                url: Some(expected_url.to_owned()),
+                dc_api: None,
                 interaction_id,
                 interaction_data: None,
                 expires_at: Some(expires_at),
@@ -3156,10 +3164,12 @@ async fn test_retract_proof_with_bluetooth_ok() {
             organisation: dummy_organisation(None).into(),
             data: Some({
                 let data = BLEOpenID4VPInteractionDataVerifier {
-                    client_id: "did:example:123".to_string(),
-                    nonce: "nonce".to_string(),
+                    standard: OpenID4VPVerifierStandardInteractionContent {
+                        client_id: "did:example:123".to_string(),
+                        nonce: "nonce".to_string(),
+                        response_uri: None,
+                    },
                     task_id: Uuid::new_v4(),
-
                     peer: BLEPeer::new(
                         DeviceInfo::new(device_address.to_owned(), 123),
                         SecretSlice::from(vec![0; 32]),
@@ -3480,7 +3490,8 @@ fn mock_formatter_provider() -> MockCredentialFormatterProvider {
 
 #[tokio::test]
 async fn test_submit_dc_api_response_fails_without_selected_transport() {
-    let mut proof = crate::service::test_utilities::dummy_proof();
+    // only OpenID4VP Final 1.0 supports multiple transports, other protocols require a selected transport
+    let mut proof = crate::service::test_utilities::dummy_proof_with_protocol("ISO_MDL");
     proof.state = ProofStateEnum::Pending;
     proof.transport = None;
     let proof_id = proof.id;
@@ -3492,6 +3503,7 @@ async fn test_submit_dc_api_response_fails_without_selected_transport() {
 
     let service = setup_service(Repositories {
         proof_repository,
+        config: generic_config().core,
         ..Default::default()
     });
 
@@ -3505,4 +3517,139 @@ async fn test_submit_dc_api_response_fails_without_selected_transport() {
         .await;
 
     assert_matches!(result, Err(ProofServiceError::Other(message)) if message == "Transport not selected");
+}
+
+#[tokio::test]
+async fn test_submit_dc_api_response_multiple_transports_selects_dc_api() {
+    let interaction_data = OpenID4VPVerifierInteractionContent {
+        standard: Some(OpenID4VPVerifierStandardInteractionContent {
+            nonce: "http-nonce".to_string(),
+            client_id: "client_id".to_string(),
+            response_uri: Some("https://verifier.example.com/response".to_string()),
+        }),
+        dc_api: Some(OpenID4VPVerifierDcApiInteractionContent {
+            nonce: "dc-api-nonce".to_string(),
+            client_id: "client_id".to_string(),
+            origin: "https://verifier.example.com".to_string(),
+        }),
+        transport: vec!["HTTP".into(), "DC_API".into()],
+        encryption_key: None,
+        dcql_query: dummy_dcql_query(true),
+        client_id_scheme: Some(ClientIdPrefix::X509SanDns),
+        common: Default::default(),
+    };
+    let interaction = Interaction {
+        dpop_key: None,
+        client_attestation_key: None,
+        id: InteractionId::new(),
+        created_date: get_dummy_date(),
+        last_modified: get_dummy_date(),
+        data: Some(serde_json::to_vec(&interaction_data).unwrap()),
+        organisation: dummy_organisation(None).into(),
+        interaction_type: InteractionType::Verification,
+        expires_at: None,
+        ecosystem: None,
+        ecosystem_data: Default::default(),
+    };
+
+    let mut proof = crate::service::test_utilities::dummy_proof_with_protocol("OPENID4VP_FINAL1");
+    proof.state = ProofStateEnum::Pending;
+    proof.transport = None;
+    proof.interaction = Some(interaction.clone().into());
+    let proof_id = proof.id;
+
+    let mut proof_repository = MockProofRepository::default();
+    let pending_proof = proof.clone();
+    proof_repository
+        .expect_get_proof()
+        .with(eq(proof_id), eq(None))
+        .once()
+        .return_once(move |_, _| Ok(proof));
+    proof_repository
+        .expect_get_proof()
+        .with(eq(proof_id), eq(Some(LockType::Update)))
+        .once()
+        .return_once(move |_, _| Ok(pending_proof));
+    proof_repository
+        .expect_set_proof_claims()
+        .once()
+        .returning(|_, _| Ok(()));
+    proof_repository
+        .expect_update_proof()
+        .withf(move |id, update, _| {
+            *id == proof_id
+                && update.state == Some(ProofStateEnum::Accepted)
+                && update.transport == Some("DC_API".into())
+        })
+        .once()
+        .returning(|_, _, _| Ok(()));
+
+    let mut interaction_repository = MockInteractionRepository::new();
+    interaction_repository
+        .expect_get_interaction()
+        .returning(move |_, _| Ok(interaction.clone()));
+
+    let mut blob_storage = MockBlobStorage::new();
+    blob_storage.expect_create().once().returning(|_| Ok(()));
+    let blob_storage = Arc::new(blob_storage);
+    let mut blob_storage_provider = MockBlobStorageProvider::new();
+    blob_storage_provider
+        .expect_get_blob_storage()
+        .returning(move |_| Ok(blob_storage.clone()));
+
+    let mut proof_validator = MockOpenId4VpProofValidator::new();
+    proof_validator
+        .expect_validate_submission()
+        .withf(|_, _, interaction_data, protocol_type, transport_type| {
+            interaction_data.dc_api.is_some()
+                && *protocol_type == VerificationProtocolType::OpenId4VpFinal1_0
+                && *transport_type == TransportType::DcApi
+        })
+        .once()
+        .returning(|_, _, _, _, _| {
+            Ok((
+                ValidatedProofResult {
+                    proved_credentials: vec![],
+                    proved_claims: vec![],
+                },
+                DirectPostResponse { redirect_uri: None },
+            ))
+        });
+
+    let mut config = generic_config().core;
+    config.transport.insert(
+        "DC_API".into(),
+        Fields {
+            r#type: TransportType::DcApi,
+            display: "".into(),
+            order: None,
+            priority: None,
+            enabled: true,
+            capabilities: None,
+            params: None,
+        },
+    );
+
+    let service = setup_service(Repositories {
+        proof_repository,
+        interaction_repository,
+        blob_storage_provider,
+        proof_validator,
+        config,
+        ..Default::default()
+    });
+
+    service
+        .submit_dc_api_response(
+            proof_id,
+            standardized_types::openid4vp::dc_api::DigitalCredential::OpenID4VpV1Signed(
+                serde_json::json!({
+                    "vp_token": {
+                        "a83dabc3-1601-4642-84ec-7a5ad8a70d36": ["presentation"]
+                    }
+                }),
+            ),
+        )
+        .await
+        .unwrap();
 }

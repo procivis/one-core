@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use shared_types::{BlobId, EcosystemId};
+use shared_types::{BlobId, EcosystemId, TransportId};
 
 use crate::error::ContextWithErrorCode;
 use crate::mapper::openid4vp::credential_from_proved;
@@ -23,6 +23,7 @@ pub(crate) async fn persist_accepted_proof(
     organisation: &Related<Organisation>,
     proof_blob_id: BlobId,
     ecosystem: Option<Option<EcosystemId>>,
+    transport: Option<TransportId>,
     proof_repository: &dyn ProofRepository,
     credential_repository: &dyn CredentialRepository,
     transaction_manager: &dyn TransactionManager,
@@ -87,6 +88,7 @@ pub(crate) async fn persist_accepted_proof(
                         state: Some(ProofStateEnum::Accepted),
                         proof_blob_id: Some(Some(proof_blob_id)),
                         ecosystem,
+                        transport,
                         ..Default::default()
                     },
                     None,

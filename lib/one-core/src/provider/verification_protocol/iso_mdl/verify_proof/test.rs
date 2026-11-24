@@ -8,7 +8,7 @@ use similar_asserts::assert_eq;
 use time::Duration;
 
 use super::{ValidatedProofCredential, accept_proof, validate_proof};
-use crate::config::core_config::FormatType;
+use crate::config::core_config::{FormatType, TransportType};
 use crate::mapper::ValidatedProofClaim;
 use crate::model::credential::Credential;
 use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
@@ -144,6 +144,7 @@ async fn validate_proof_with_credential_status(
 
     validate_proof(
         &proof_schema,
+        TransportType::Ble,
         "presentation",
         SessionTranscript {
             device_engagement_bytes: None,
@@ -305,6 +306,7 @@ async fn test_validate_proof_rejects_mismatching_doctype() {
 
     let error = validate_proof(
         &proof_schema,
+        TransportType::Ble,
         "presentation",
         SessionTranscript {
             device_engagement_bytes: None,

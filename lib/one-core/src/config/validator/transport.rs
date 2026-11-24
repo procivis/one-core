@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 use itertools::Itertools;
 use shared_types::TransportId;
@@ -67,23 +67,24 @@ pub(crate) fn validate_and_select_transport_type(
 
             Ok(SelectedTransportType::Single(transport.to_owned()))
         }
-        // for multiple transports in request we allow only [MQTT, BLE] combinations
+        // for multiple transports in request we allow only [MQTT, BLE] or [HTTP, DC_API] combinations
         Some(multiple_transports) => {
-            let allowed_combination =
-                BTreeSet::from_iter([TransportType::Ble, TransportType::Mqtt]);
+            let allowed_combinations = [
+                HashSet::from_iter([TransportType::Ble, TransportType::Mqtt]),
+                HashSet::from_iter([TransportType::Http, TransportType::DcApi]),
+            ];
 
-            let mut requested_combination = BTreeSet::new();
+            let mut requested_combination = HashSet::new();
             for transport in multiple_transports {
                 let fields = validate_transport_type(transport, config)?;
                 check_transport_capabilities(transport)?;
 
-                requested_combination.insert(fields.r#type);
+                if !requested_combination.insert(fields.r#type) {
+                    return Err(ValidationError::TransportsCombinationNotAllowed);
+                }
             }
 
-            // exactly one transport per allowed type: no duplicates, no additional transports
-            if requested_combination != allowed_combination
-                || multiple_transports.len() != allowed_combination.len()
-            {
+            if !allowed_combinations.contains(&requested_combination) {
                 return Err(ValidationError::TransportsCombinationNotAllowed);
             }
 

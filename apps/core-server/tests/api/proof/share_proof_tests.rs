@@ -6,9 +6,10 @@ use one_core::config::core_config::VerificationProtocolType;
 use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::history::HistoryAction;
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierType};
+use one_core::model::interaction::InteractionType;
 use one_core::model::proof::{Proof, ProofRole, ProofStateEnum};
 use one_core::proto::jwt::Jwt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use shared_types::DidValue;
 use similar_asserts::assert_eq;
 use standardized_types::openid4vp::dc_api::SignedAuthorizationRequestPayload;
@@ -22,7 +23,7 @@ use crate::utils::context::TestContext;
 use crate::utils::db_clients::credential_schemas::TestingCreateSchemaParams;
 use crate::utils::db_clients::keys::{ecdsa_testing_params, ecdsa_testing_params_2};
 use crate::utils::db_clients::proof_schemas::{CreateProofClaim, CreateProofInputSchema};
-use crate::utils::db_clients::proofs::TestingProofParams;
+use crate::utils::db_clients::proofs::{TestingProofParams, TestingTransport};
 
 #[tokio::test]
 async fn test_share_proof_success() {
@@ -431,9 +432,9 @@ async fn test_share_proof_success_mdoc() {
     let interaction = proof.interaction.as_ref().unwrap().as_ref().await.unwrap();
     let data: Value = serde_json::from_slice(interaction.data.as_ref().unwrap()).unwrap();
     let mut credential_query = data["dcql_query"]["credentials"][0].to_owned();
-    credential_query["id"] = serde_json::json!("CREDENTIAL_ID");
+    credential_query["id"] = json!("CREDENTIAL_ID");
 
-    let expected = serde_json::json!({
+    let expected = json!({
         "id": "CREDENTIAL_ID",
         "format": "mso_mdoc",
         "multiple": false,
@@ -551,9 +552,9 @@ async fn test_share_proof_success_jsonld() {
     let interaction = proof.interaction.as_ref().unwrap().as_ref().await.unwrap();
     let data: Value = serde_json::from_slice(interaction.data.as_ref().unwrap()).unwrap();
     let mut credential_query = data["dcql_query"]["credentials"][0].to_owned();
-    credential_query["id"] = serde_json::json!("CREDENTIAL_ID");
+    credential_query["id"] = json!("CREDENTIAL_ID");
 
-    let expected = serde_json::json!({
+    let expected = json!({
         "id": "CREDENTIAL_ID",
         "format": "ldp_vc",
         "multiple": false,
@@ -955,7 +956,7 @@ async fn test_share_proof_iso_mdl_dc_api() {
                 verifier_certificate: Some(certificate),
                 verifier_key: Some(key),
                 proof_schema: Some(proof_schema),
-                transport: Some("DC_API".to_string()),
+                transport: TestingTransport::Set("DC_API".into()),
                 ..Default::default()
             },
         )
@@ -1045,7 +1046,7 @@ async fn test_share_proof_openid4vp_dc_api() {
                 verifier_certificate: Some(certificate),
                 verifier_key: Some(key),
                 proof_schema: Some(proof_schema),
-                transport: Some("DC_API".to_string()),
+                transport: TestingTransport::Set("DC_API".into()),
                 ..Default::default()
             },
         )
@@ -1140,7 +1141,7 @@ async fn test_share_proof_openid4vp_dc_api_fail_missing_origin() {
                 verifier_certificate: Some(certificate),
                 verifier_key: Some(key),
                 proof_schema: Some(proof_schema),
-                transport: Some("DC_API".to_string()),
+                transport: TestingTransport::Set("DC_API".into()),
                 ..Default::default()
             },
         )
@@ -1151,5 +1152,120 @@ async fn test_share_proof_openid4vp_dc_api_fail_missing_origin() {
 
     // THEN
     assert_eq!(resp.status(), 400);
-    assert_eq!(resp.error_code().await, "BR_0085")
+    assert_eq!(resp.error_code().await, "BR_0530")
+}
+
+#[tokio::test]
+async fn test_share_proof_openid4vp_http_and_dc_api() {
+    // GIVEN
+    let (context, organisation, identifier, certificate, key) =
+        TestContext::new_with_certificate_identifier(None).await;
+
+    let credential_schema = context
+        .db
+        .credential_schemas
+        .create(
+            "test",
+            &organisation,
+            TestingCreateSchemaParams {
+                format: Some("SD_JWT_VC".into()),
+                ..Default::default()
+            },
+        )
+        .await;
+    let claim_schema = credential_schema
+        .claim_schemas
+        .as_ref()
+        .await
+        .unwrap()
+        .first()
+        .unwrap()
+        .to_owned();
+
+    let proof_schema = context
+        .db
+        .proof_schemas
+        .create(
+            "test",
+            &organisation,
+            vec![CreateProofInputSchema {
+                claims: vec![CreateProofClaim {
+                    id: claim_schema.id,
+                    key: &claim_schema.key,
+                    required: true,
+                    data_type: &claim_schema.data_type,
+                    array: false,
+                }],
+                credential_schema: &credential_schema,
+            }],
+        )
+        .await;
+
+    // multiple transports are stored in the interaction data, proof transport is left empty
+    let interaction = fixtures::create_interaction(
+        &context.db.db_conn,
+        &serde_json::to_vec(&json!({
+            "transport": ["HTTP", "DC_API"],
+        }))
+        .unwrap(),
+        &organisation,
+        InteractionType::Verification,
+    )
+    .await;
+
+    let proof = context
+        .db
+        .proofs
+        .create(
+            ProofStateEnum::Created,
+            "OPENID4VP_FINAL1",
+            TestingProofParams {
+                verifier_identifier: Some(identifier),
+                verifier_certificate: Some(certificate),
+                verifier_key: Some(key),
+                proof_schema: Some(proof_schema),
+                interaction: Some(interaction),
+                transport: TestingTransport::None,
+                ..Default::default()
+            },
+        )
+        .await;
+
+    // WHEN
+    let resp = context
+        .api
+        .proofs
+        .share(
+            proof.id,
+            ShareProofTestParams {
+                dc_api_origin: Some("https://verifier.example.com"),
+                ..Default::default()
+            },
+        )
+        .await;
+
+    // THEN
+    assert_eq!(resp.status(), 201);
+    let resp = resp.json::<Value>().await;
+
+    // HTTP transport
+    let url = resp["url"].as_str().unwrap();
+    assert!(url.starts_with("openid4vp"));
+
+    // DC-API transport
+    let request_json = resp["requestJson"].as_str().unwrap();
+    let request: Value = serde_json::from_str(request_json).unwrap();
+    assert_eq!(request["protocol"], "openid4vp-v1-signed");
+
+    // interaction data prepared for both transports
+    let proof = context.db.proofs.get(&proof.id).await;
+    assert_eq!(proof.state, ProofStateEnum::Pending);
+    assert_eq!(proof.transport, None);
+    let interaction = proof.interaction.as_ref().unwrap().as_ref().await.unwrap();
+    let data: Value = serde_json::from_slice(interaction.data.as_ref().unwrap()).unwrap();
+    assert_eq!(data["transport"], json!(["HTTP", "DC_API"]));
+    assert!(data["standard"].is_object());
+    assert_eq!(data["dc_api"]["origin"], "https://verifier.example.com");
+
+    assert_history_count(&context, &proof.id.into(), HistoryAction::Shared, 1).await;
 }

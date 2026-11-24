@@ -681,7 +681,7 @@ pub(crate) struct CredentialSetResponseRestDTO {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ShareProofResponseRestDTO {
     /// Share URL, typically encoded as a QR code. Not returned for proof
-    /// requests made with the `DC_API` transport.
+    /// requests made with (only) the `DC_API` transport.
     pub url: Option<String>,
     /// For proof requests made with the `DC_API` transport, the serialized
     /// request to pass to the browser's Digital Credentials API. Contains

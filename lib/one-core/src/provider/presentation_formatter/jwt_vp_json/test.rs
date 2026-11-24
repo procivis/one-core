@@ -6,7 +6,9 @@ use mockall::predicate::eq;
 use similar_asserts::assert_eq;
 use time::Duration;
 
-use crate::config::core_config::{FormatType, KeyAlgorithmType, VerificationProtocolType};
+use crate::config::core_config::{
+    FormatType, KeyAlgorithmType, TransportType, VerificationProtocolType,
+};
 use crate::proto::jwt::model::JWTPayload;
 use crate::provider::credential_formatter::common::MockAuth;
 use crate::provider::credential_formatter::model::{
@@ -69,6 +71,7 @@ async fn test_extract_presentation() {
             Box::new(verify_mock),
             ExtractPresentationCtx {
                 verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                transport_type: TransportType::Http,
                 nonce: None,
                 format_nonce: None,
                 issuance_date: None,

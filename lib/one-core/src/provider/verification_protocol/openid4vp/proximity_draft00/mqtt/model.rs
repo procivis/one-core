@@ -5,6 +5,7 @@ use standardized_types::openid4vp::dcql::DcqlQuery;
 use uuid::Uuid;
 
 use crate::mapper::secret_slice;
+use crate::provider::verification_protocol::openid4vp::model::OpenID4VPVerifierStandardInteractionContent;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub(crate) struct MQTTSessionKeys {
@@ -34,9 +35,9 @@ pub(crate) struct MQTTOpenID4VPInteractionDataHolder {
 pub(crate) struct MQTTOpenID4VPInteractionDataVerifier {
     #[serde(flatten)]
     pub protocol_data: MQTTVerifierProtocolData,
-    pub nonce: String,
     pub mdoc_generated_nonce: Option<String>,
-    pub client_id: String,
+
+    pub standard: OpenID4VPVerifierStandardInteractionContent,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -69,8 +70,11 @@ mod tests {
             credential_sets: None,
         };
         let data = MQTTOpenID4VPInteractionDataVerifier {
-            nonce: "nonce".to_string(),
-            client_id: "client_id".to_string(),
+            standard: OpenID4VPVerifierStandardInteractionContent {
+                nonce: "nonce".to_string(),
+                client_id: "client_id".to_string(),
+                response_uri: None,
+            },
             mdoc_generated_nonce: None,
             protocol_data: MQTTVerifierProtocolData::V2 {
                 submission: VpTokenResponse {
@@ -84,9 +88,10 @@ mod tests {
 
         let deserialized: OpenID4VPVerifierInteractionContent =
             deserialize_interaction_data(Some(&serialized)).unwrap();
+        let standard = deserialized.standard.unwrap();
 
-        assert_eq!(deserialized.client_id, "client_id");
-        assert_eq!(deserialized.nonce, "nonce");
+        assert_eq!(standard.client_id, "client_id");
+        assert_eq!(standard.nonce, "nonce");
         assert_eq!(deserialized.dcql_query, dcql_query);
     }
 }

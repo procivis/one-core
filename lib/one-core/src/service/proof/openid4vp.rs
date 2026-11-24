@@ -1,23 +1,24 @@
 use std::borrow::Cow;
 
-use shared_types::{BlobId, EcosystemId, ProofId};
+use shared_types::EcosystemId;
 use standardized_types::openid4vp::DirectPostResponse;
 
 use super::ProofService;
 use super::error::ProofServiceError;
-use crate::config::core_config::BlobStorageType;
-use crate::error::{ContextWithErrorCode, ErrorCode};
+use crate::config::core_config::{BlobStorageType, TransportType};
+use crate::error::ContextWithErrorCode;
 use crate::model::blob::{Blob, BlobType};
-use crate::model::history::HistoryErrorMetadata;
-use crate::model::proof::{Proof, ProofStateEnum, UpdateProofRequest};
+use crate::model::proof::Proof;
 use crate::model::relation::OptionalRelatedExt;
 use crate::proto::openid4vp_proof_validator::ValidatedProofResult;
 use crate::provider::ecosystem::model::ProtocolArtifact;
+use crate::provider::verification_protocol::deserialize_interaction_data;
 use crate::provider::verification_protocol::openid4vp::error::OpenID4VCError;
 use crate::provider::verification_protocol::openid4vp::model::{
     OpenID4VPVerifierInteractionContent, SubmissionRequestData, VpSubmissionData,
 };
 use crate::service::oid4vp_final1_0::service::{DecryptedResponse, decrypt_response};
+use crate::service::proof::mapper::mark_proof_as_failed;
 use crate::util::openid4vp::persist_accepted_proof;
 
 impl ProofService {
@@ -62,7 +63,7 @@ impl ProofService {
             }
         };
 
-        self.verify_submission(proof, submission)
+        self.verify_submission(proof, submission, TransportType::DcApi)
             .await
             .map_err(|error| ProofServiceError::InvalidSubmission(error.to_string()))?;
 
@@ -73,21 +74,15 @@ impl ProofService {
         &self,
         proof: Proof,
         unpacked_request: SubmissionRequestData,
+        transport_type: TransportType,
     ) -> Result<DirectPostResponse, ProofServiceError> {
         let proof_schema = proof.schema.as_required_ref().await?;
 
         let interaction = proof.interaction.as_required_ref().await?;
 
-        let interaction_data: OpenID4VPVerifierInteractionContent = interaction
-            .data
-            .as_ref()
-            .ok_or(ProofServiceError::MappingError(
-                "missing interaction data".to_string(),
-            ))
-            .and_then(|d| {
-                serde_json::from_slice(d)
-                    .map_err(|e| ProofServiceError::MappingError(e.to_string()))
-            })?;
+        let interaction_data: OpenID4VPVerifierInteractionContent =
+            deserialize_interaction_data(interaction.data.as_ref())
+                .error_while("parsing interaction data")?;
 
         if let Some(used_key_id) = unpacked_request.encryption_key {
             let verifier_key =
@@ -128,6 +123,21 @@ impl ProofService {
             .get_type(&proof.protocol)
             .error_while("getting verification protocol type")?;
 
+        let update_transport = if proof.transport.is_none() {
+            interaction_data
+                .transport
+                .iter()
+                .find(|transport| {
+                    self.config
+                        .transport
+                        .get_type(*transport)
+                        .is_ok_and(|t| transport_type == t)
+                })
+                .cloned()
+        } else {
+            None
+        };
+
         let validation_result: Result<
             (
                 ValidatedProofResult,
@@ -138,7 +148,13 @@ impl ProofService {
         > = async {
             let (mut proof_result, response) = self
                 .proof_validator
-                .validate_submission(unpacked_request, &proof, interaction_data, protocol_type)
+                .validate_submission(
+                    unpacked_request,
+                    &proof,
+                    interaction_data,
+                    protocol_type,
+                    transport_type,
+                )
                 .await?;
 
             let ecosystems = {
@@ -180,6 +196,7 @@ impl ProofService {
                     &proof_schema.organisation,
                     proof_blob_id,
                     Some(ecosystem),
+                    update_transport,
                     &*self.proof_repository,
                     &*self.credential_repository,
                     &*self.transaction_manager,
@@ -191,40 +208,17 @@ impl ProofService {
                 Ok(response)
             }
             Err(err) => {
-                let message = format!("Proof validation failed: {err}");
-                self.mark_proof_as_failed(&proof.id, Some(proof_blob_id), message)
-                    .await;
+                tracing::info!(%err, "Proof validation failed");
+                mark_proof_as_failed(
+                    &proof.id,
+                    Some(proof_blob_id),
+                    (&err).into(),
+                    &*self.transaction_manager,
+                    &*self.proof_repository,
+                )
+                .await;
                 Err(err)
             }
-        }
-    }
-
-    pub(super) async fn mark_proof_as_failed(
-        &self,
-        id: &ProofId,
-        proof_blob_id: Option<BlobId>,
-        message: String,
-    ) {
-        tracing::info!(message);
-        let error_metadata = HistoryErrorMetadata {
-            error_code: ErrorCode::BR_0000,
-            message,
-        };
-
-        let result = self
-            .proof_repository
-            .update_proof(
-                id,
-                UpdateProofRequest {
-                    state: Some(ProofStateEnum::Error),
-                    proof_blob_id: proof_blob_id.map(Some),
-                    ..Default::default()
-                },
-                Some(error_metadata),
-            )
-            .await;
-        if let Err(err) = result {
-            tracing::warn!("Failed to set proof state to 'ERROR': {err}");
         }
     }
 }

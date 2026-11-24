@@ -2,31 +2,28 @@ use std::borrow::Cow;
 use std::str::FromStr;
 
 use one_crypto::jwe::extract_jwe_header;
-use shared_types::{BlobId, EcosystemId, KeyId, ProofId, VerificationProtocolId};
+use shared_types::{EcosystemId, KeyId, ProofId, VerificationProtocolId};
 use standardized_types::iana::EncryptionAlgorithm;
 use standardized_types::openid4vp::{
     ClientIdPrefix, ClientMetadata, DirectPostResponse, EncryptedResponse,
 };
 use time::Duration;
-use tracing::warn;
 
 use super::OID4VPFinal1_0Service;
 use super::error::OID4VPFinal1_0ServiceError;
 use super::proof_request::{
     generate_authorization_request_params_final1_0, select_key_agreement_key_from_proof,
 };
-use crate::config::core_config::{BlobStorageType, VerificationProtocolType};
-use crate::error::ErrorCode::BR_0000;
+use crate::config::core_config::{BlobStorageType, TransportType, VerificationProtocolType};
 use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::model::blob::{Blob, BlobType};
-use crate::model::common::LockType;
-use crate::model::history::HistoryErrorMetadata;
 use crate::model::key::Key;
-use crate::model::proof::{Proof, ProofStateEnum, UpdateProofRequest};
+use crate::model::proof::{Proof, ProofStateEnum};
 use crate::model::relation::OptionalRelatedExt;
 use crate::proto::openid4vp_proof_validator::ValidatedProofResult;
 use crate::provider::ecosystem::model::ProtocolArtifact;
 use crate::provider::key_storage::provider::KeyProvider;
+use crate::provider::verification_protocol::deserialize_interaction_data;
 use crate::provider::verification_protocol::mapper::gather_registration_certificates;
 use crate::provider::verification_protocol::openid4vp::error::OpenID4VCError;
 use crate::provider::verification_protocol::openid4vp::final1_0::mappers::{
@@ -40,10 +37,12 @@ use crate::provider::verification_protocol::openid4vp::mapper::{
 };
 use crate::provider::verification_protocol::openid4vp::model::{
     CommonVerifierInteractionContent, JwePayload, OpenID4VPDirectPostRequestDTO,
-    OpenID4VPVerifierInteractionContent, SubmissionRequestData, VpSubmissionData,
+    OpenID4VPVerifierInteractionContent, OpenID4VPVerifierStandardInteractionContent,
+    SubmissionRequestData, VpSubmissionData,
 };
 use crate::repository::error::DataLayerError;
 use crate::repository::key_repository::KeyRepository;
+use crate::service::proof::mapper::mark_proof_as_failed;
 use crate::service::ssi_validator::validate_verification_protocol_type;
 use crate::util::jwe::decrypt_jwe;
 use crate::util::openid4vp::persist_accepted_proof;
@@ -98,10 +97,13 @@ impl OID4VPFinal1_0Service {
             .ok_or(OID4VPFinal1_0ServiceError::MissingInteractionData)?;
 
         let OpenID4VPVerifierInteractionContent {
-            nonce,
             dcql_query,
-            client_id,
-            response_uri: Some(response_uri),
+            standard:
+                Some(OpenID4VPVerifierStandardInteractionContent {
+                    nonce,
+                    client_id,
+                    response_uri: Some(response_uri),
+                }),
             client_id_scheme: Some(client_id_scheme),
             common: CommonVerifierInteractionContent { transaction_data },
             ..
@@ -296,7 +298,7 @@ impl OID4VPFinal1_0Service {
 
         let proof_id = proof.id;
         let result = self.verify_submission(proof, unpacked_request).await?;
-        tracing::info!("Successfully verified response for proof request {proof_id}",);
+        tracing::info!("Successfully verified response for proof request {proof_id}");
         Ok(result)
     }
 
@@ -305,30 +307,10 @@ impl OID4VPFinal1_0Service {
         proof: Proof,
         unpacked_request: SubmissionRequestData,
     ) -> Result<DirectPostResponse, OID4VPFinal1_0ServiceError> {
-        let proof_schema = proof
-            .schema
-            .as_ref()
-            .ok_or(OID4VPFinal1_0ServiceError::MappingError(
-                "missing proof schema".to_string(),
-            ))?
-            .as_ref()
-            .await?;
-
-        let interaction = proof
-            .interaction
-            .as_ref()
-            .ok_or(OID4VPFinal1_0ServiceError::MissingInteractionData)?
-            .as_ref()
-            .await?;
-
-        let interaction_data = interaction
-            .data
-            .as_ref()
-            .ok_or(OID4VPFinal1_0ServiceError::MissingInteractionData)?;
-
+        let proof_schema = proof.schema.as_required_ref().await?;
+        let interaction = proof.interaction.as_required_ref().await?;
         let interaction_data: OpenID4VPVerifierInteractionContent =
-            serde_json::from_slice(interaction_data)
-                .map_err(OID4VPFinal1_0ServiceError::from)
+            deserialize_interaction_data(interaction.data.as_ref())
                 .error_while("parsing interaction data")?;
 
         if let Some(used_key_id) = unpacked_request.encryption_key {
@@ -364,6 +346,21 @@ impl OID4VPFinal1_0Service {
             .await
             .error_while("creating proof blob")?;
 
+        let update_transport = if proof.transport.is_none() {
+            interaction_data
+                .transport
+                .iter()
+                .find(|transport| {
+                    self.config
+                        .transport
+                        .get_type(*transport)
+                        .is_ok_and(|transport_type| transport_type == TransportType::Http)
+                })
+                .cloned()
+        } else {
+            None
+        };
+
         let validation_result: Result<
             (
                 ValidatedProofResult,
@@ -379,6 +376,7 @@ impl OID4VPFinal1_0Service {
                     &proof,
                     interaction_data,
                     VerificationProtocolType::OpenId4VpFinal1_0,
+                    TransportType::Http,
                 )
                 .await
                 .map_err(Into::<OID4VPFinal1_0ServiceError>::into)?;
@@ -422,6 +420,7 @@ impl OID4VPFinal1_0Service {
                     &proof_schema.organisation,
                     proof_blob_id,
                     Some(ecosystem),
+                    update_transport,
                     &*self.proof_repository,
                     &*self.credential_repository,
                     &*self.transaction_manager,
@@ -433,57 +432,17 @@ impl OID4VPFinal1_0Service {
                 Ok(response)
             }
             Err(err) => {
-                let message = format!("Proof validation failed: {err}");
-                tracing::info!(message);
-                let error_metadata = HistoryErrorMetadata {
-                    error_code: BR_0000,
-                    message,
-                };
-                self.mark_proof_as_failed(&proof.id, proof_blob_id, error_metadata)
-                    .await;
+                tracing::info!(%err, "Proof validation failed");
+                mark_proof_as_failed(
+                    &proof.id,
+                    Some(proof_blob_id),
+                    (&err).into(),
+                    &*self.transaction_manager,
+                    &*self.proof_repository,
+                )
+                .await;
                 Err(err)
             }
-        }
-    }
-
-    async fn mark_proof_as_failed(
-        &self,
-        id: &ProofId,
-        proof_blob_id: BlobId,
-        error_metadata: HistoryErrorMetadata,
-    ) {
-        let result = self
-            .transaction_manager
-            .tx(async {
-                // A concurrent submission may have completed the proof while this one
-                // was being validated. Serialize this transition with acceptance.
-                let proof = self
-                    .proof_repository
-                    .get_proof(id, Some(LockType::Update))
-                    .await?;
-                if !matches!(
-                    proof.state,
-                    ProofStateEnum::Pending | ProofStateEnum::Requested
-                ) {
-                    return Ok(());
-                }
-
-                self.proof_repository
-                    .update_proof(
-                        id,
-                        UpdateProofRequest {
-                            state: Some(ProofStateEnum::Error),
-                            proof_blob_id: Some(Some(proof_blob_id)),
-                            ..Default::default()
-                        },
-                        Some(error_metadata),
-                    )
-                    .await
-            })
-            .await
-            .flatten();
-        if let Err(err) = result {
-            warn!("Failed to set proof state to 'ERROR': {err}");
         }
     }
 

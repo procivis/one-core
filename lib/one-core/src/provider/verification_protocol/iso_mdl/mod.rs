@@ -25,7 +25,7 @@ use tokio::sync::Mutex;
 use super::dto::{
     FormattedCredentialPresentation, InvitationRequest, InvitationResponseDTO,
     PresentationDefinitionV2ResponseDTO, PresentationDefinitionVersion, ShareResponse,
-    ShareResponseData, VerificationProtocolCapabilities,
+    VerificationProtocolCapabilities,
 };
 use super::iso_mdl::common::EphemeralSessionKey;
 use super::iso_mdl::verifier::{IsoMdlVerifier, create_device_request};
@@ -623,9 +623,7 @@ impl VerificationProtocol for IsoMdl {
             ..
         }) = params
         else {
-            return Err(VerificationProtocolError::InvalidRequest(
-                "Missing origin".to_string(),
-            ));
+            return Err(VerificationProtocolError::MissingDcApiOrigin);
         };
 
         let Some(params) = &self.params.dc_api_verifier else {
@@ -752,7 +750,8 @@ impl VerificationProtocol for IsoMdl {
             .map(|interaction_expires_in| crate::clock::now_utc() + interaction_expires_in);
 
         Ok(ShareResponse {
-            data: ShareResponseData::DcApi(DigitalCredentialGetRequest::OrgIsoMdoc(request)),
+            url: None,
+            dc_api: Some(DigitalCredentialGetRequest::OrgIsoMdoc(request)),
             interaction_id,
             interaction_data: Some(serialize_interaction_data(&interaction_content)?),
             expires_at,

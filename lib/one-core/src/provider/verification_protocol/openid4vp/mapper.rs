@@ -15,7 +15,7 @@ use super::model::{
     OpenID4VCVerifierAttestationPayload, OpenID4VPVerifierInteractionContent, ProvedCredential,
     ValidatedHolderTxData,
 };
-use crate::config::core_config::{CoreConfig, FormatType, VerificationProtocolType};
+use crate::config::core_config::{CoreConfig, FormatType, TransportType, VerificationProtocolType};
 use crate::error::ContextWithErrorCode;
 use crate::mapper::value_to_model_claims;
 use crate::mapper::x509::pem_chain_into_x5c;
@@ -57,18 +57,43 @@ where
 pub(crate) fn extract_presentation_ctx_from_interaction_content(
     content: &OpenID4VPVerifierInteractionContent,
     verification_protocol_type: VerificationProtocolType,
+    transport_type: TransportType,
 ) -> ExtractPresentationCtx {
+    let nonce = match transport_type {
+        TransportType::DcApi => content.dc_api.as_ref().map(|c| c.nonce.to_owned()),
+        _ => content.standard.as_ref().map(|c| c.nonce.to_owned()),
+    };
+
+    let client_id = match transport_type {
+        TransportType::DcApi => content.dc_api.as_ref().map(|c| c.client_id.to_owned()),
+        _ => content.standard.as_ref().map(|c| c.client_id.to_owned()),
+    };
+
+    let response_uri = match transport_type {
+        TransportType::DcApi => None,
+        _ => content
+            .standard
+            .as_ref()
+            .and_then(|c| c.response_uri.to_owned()),
+    };
+
+    let dc_api_origin = match transport_type {
+        TransportType::DcApi => content.dc_api.as_ref().map(|c| c.origin.to_owned()),
+        _ => None,
+    };
+
     ExtractPresentationCtx {
-        nonce: Some(content.nonce.to_owned()),
-        client_id: Some(content.client_id.to_owned()),
-        response_uri: content.response_uri.clone(),
         verification_protocol_type,
+        transport_type,
+        nonce,
+        client_id,
+        response_uri,
         format_nonce: None,
         issuance_date: None,
         expiration_date: None,
         mdoc_session_transcript: None,
         verifier_key: content.encryption_key.clone(),
-        dc_api_origin: content.dc_api_origin.clone(),
+        dc_api_origin,
     }
 }
 

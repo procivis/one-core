@@ -33,7 +33,7 @@ use crate::repository::proof_schema_repository::ProofSchemaRepository;
 pub mod dto;
 pub mod error;
 mod iso_mdl;
-mod mapper;
+pub(crate) mod mapper;
 mod openid4vp;
 mod proximity_callback;
 pub mod service;

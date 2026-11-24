@@ -1,6 +1,8 @@
+use standardized_types::openid4vp::ClientIdPrefix;
 use standardized_types::openid4vp::dcql::DcqlError;
 use thiserror::Error;
 
+use crate::config::core_config::TransportType;
 use crate::error::{ErrorCode, ErrorCodeMixin, NestedError};
 
 #[derive(Debug, Error)]
@@ -25,6 +27,10 @@ pub enum VerificationProtocolError {
     EncryptionError(String),
     #[error("Invalid trust information: `{0}`")]
     TrustInformationError(String),
+    #[error("ClientId scheme: `{0}` and transport: `{1}` combination not supported")]
+    ClientIdSchemeTransportCombination(ClientIdPrefix, TransportType),
+    #[error("Missing DC-API origin")]
+    MissingDcApiOrigin,
 
     #[error("DCQL error: `{0}`")]
     DcqlError(#[from] DcqlError),
@@ -61,6 +67,8 @@ impl ErrorCodeMixin for VerificationProtocolError {
             | Self::Ndef(_) => ErrorCode::BR_0062,
             Self::InvalidTransactionDataAssignment(_) => ErrorCode::BR_0459,
             Self::Untrusted => ErrorCode::BR_0433,
+            Self::ClientIdSchemeTransportCombination(_, _) => ErrorCode::BR_0531,
+            Self::MissingDcApiOrigin => ErrorCode::BR_0530,
             Self::InvalidDcqlQueryOrPresentationDefinition(_) => ErrorCode::BR_0083,
             Self::InvalidRequest(_) | Self::Disabled(_) | Self::DcqlError(_) => ErrorCode::BR_0085,
             Self::Nested(nested) => nested.error_code(),

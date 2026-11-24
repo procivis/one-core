@@ -6,6 +6,7 @@ use coset::{HeaderBuilder, ProtectedHeader};
 use standardized_types::openid4vp::VerifierInfoAttestation;
 
 use super::common::{DeviceRequest, DocRequest, ItemsRequest};
+use crate::config::core_config::TransportType;
 use crate::error::{ContextWithErrorCode, ErrorCode};
 use crate::mapper::{NESTED_CLAIM_MARKER, encode_cbor_base64url};
 use crate::model::certificate::Certificate;
@@ -226,6 +227,7 @@ pub(crate) async fn process_device_response(
     device_response: DeviceResponse,
     session_transcript: SessionTranscript,
     proof: &Proof,
+    transport_type: TransportType,
     interaction: &Interaction,
     credential_formatter_provider: &dyn CredentialFormatterProvider,
     presentation_formatter_provider: &dyn PresentationFormatterProvider,
@@ -285,6 +287,7 @@ pub(crate) async fn process_device_response(
     if let Err(error) = fill_proof_claims_and_credentials(
         device_response,
         proof,
+        transport_type,
         interaction,
         session_transcript,
         credential_formatter_provider,
@@ -311,6 +314,7 @@ pub(crate) async fn process_device_response(
 async fn fill_proof_claims_and_credentials(
     device_response: DeviceResponse,
     proof: &Proof,
+    transport_type: TransportType,
     interaction: &Interaction,
     session_transcript: SessionTranscript,
     credential_formatter_provider: &dyn CredentialFormatterProvider,
@@ -331,6 +335,7 @@ async fn fill_proof_claims_and_credentials(
 
     let proved_credentials = super::verify_proof::validate_proof(
         &proof_schema,
+        transport_type,
         &encoded,
         session_transcript,
         credential_formatter_provider,

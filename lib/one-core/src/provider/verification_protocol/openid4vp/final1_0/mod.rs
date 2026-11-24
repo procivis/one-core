@@ -40,7 +40,9 @@ use super::mapper::{
 use super::mdoc::mdoc_presentation_context;
 use super::model::{
     CommonVerifierInteractionContent, HolderTxData, JwePayload, OpenID4VPHolderInteractionData,
-    OpenID4VPVerifierInteractionContent, TransportSpecificData, ValidatedHolderTxData,
+    OpenID4VPVerifierDcApiInteractionContent, OpenID4VPVerifierInteractionContent,
+    OpenID4VPVerifierStandardInteractionContent, TransactionDataRequest, TransportSpecificData,
+    ValidatedHolderTxData,
 };
 use super::validator::{
     validate_did_request_token, validate_request_token_timestamps,
@@ -83,7 +85,7 @@ use crate::provider::transaction_data::{
 use crate::provider::verification_protocol::dto::{
     Feature, FormattedCredentialPresentation, InvitationRequest, InvitationResponseDTO,
     PresentationDefinitionV2ResponseDTO, PresentationDefinitionVersion, ShareResponse,
-    ShareResponseData, VerificationProtocolCapabilities,
+    VerificationProtocolCapabilities,
 };
 use crate::provider::verification_protocol::mapper::{
     gather_registration_certificates, interaction_from_handle_invitation,
@@ -99,7 +101,7 @@ use crate::repository::proof_repository::ProofRepository;
 use crate::service::oid4vp_final1_0::proof_request::{
     generate_authorization_request_params_final1_0, select_key_agreement_key_from_proof,
 };
-use crate::service::proof::dto::ShareProofRequestParamsDTO;
+use crate::service::proof::dto::{CreateProofInteractionData, ShareProofRequestParamsDTO};
 use crate::util::jwe::{build_jwe, select_recipient_jwk};
 use crate::validator::x509::is_dns_name_matching;
 
@@ -596,6 +598,103 @@ impl OpenID4VPFinal1_0 {
         Ok(())
     }
 
+    async fn verifier_extract_client_id_without_prefix(
+        &self,
+        proof: &Proof,
+        client_id_scheme: ClientIdPrefix,
+        response_uri: Option<&String>,
+        transport_type: TransportType,
+        params: Option<&ShareProofRequestParamsDTO>,
+    ) -> Result<String, VerificationProtocolError> {
+        Ok(match client_id_scheme {
+            ClientIdPrefix::RedirectUri | ClientIdPrefix::VerifierAttestation => {
+                if transport_type != TransportType::Http {
+                    return Err(
+                        VerificationProtocolError::ClientIdSchemeTransportCombination(
+                            client_id_scheme,
+                            transport_type,
+                        ),
+                    );
+                }
+
+                response_uri
+                    .ok_or(VerificationProtocolError::Failed("Missing base_url".into()))?
+                    .to_owned()
+            }
+            ClientIdPrefix::X509SanDns => {
+                let verifier_url = match transport_type {
+                    TransportType::Http => self
+                        .base_url
+                        .as_ref()
+                        .ok_or(VerificationProtocolError::Failed("Missing base_url".into()))?,
+                    TransportType::DcApi => {
+                        let Some(ShareProofRequestParamsDTO {
+                            dc_api_origin: Some(origin),
+                            ..
+                        }) = params
+                        else {
+                            return Err(VerificationProtocolError::MissingDcApiOrigin);
+                        };
+
+                        origin
+                    }
+                    _ => {
+                        return Err(
+                            VerificationProtocolError::ClientIdSchemeTransportCombination(
+                                client_id_scheme,
+                                transport_type,
+                            ),
+                        );
+                    }
+                };
+
+                Url::parse(verifier_url)
+                    .map_err(|e| VerificationProtocolError::Failed(e.to_string()))?
+                    .domain()
+                    .ok_or(VerificationProtocolError::Failed(format!(
+                        "Invalid verifier_url: {verifier_url}"
+                    )))?
+                    .to_string()
+            }
+            ClientIdPrefix::X509Hash => {
+                let verifier_certificate = proof
+                    .verifier_certificate
+                    .as_ref()
+                    .ok_or(VerificationProtocolError::Failed(
+                        "verifier_certificate is None".to_string(),
+                    ))?
+                    .as_ref()
+                    .await?;
+
+                fingerprint_into_sha256_thumbprint(&verifier_certificate.fingerprint)
+                    .error_while("computing x509_hash client_id")?
+            }
+            ClientIdPrefix::DecentralizedIdentifier => {
+                let verifier_identifier = proof
+                    .verifier_identifier
+                    .as_ref()
+                    .ok_or(VerificationProtocolError::Failed(
+                        "verifier_identifier is None".to_string(),
+                    ))?
+                    .as_ref()
+                    .await?;
+
+                let Identifier {
+                    data: IdentifierData::Did(verifier_did),
+                    ..
+                } = verifier_identifier.as_ref()
+                else {
+                    return Err(VerificationProtocolError::Failed(
+                        "proof is missing verifier DID, required for did client_id_scheme"
+                            .to_string(),
+                    ));
+                };
+
+                verifier_did.as_ref().await?.did.to_string()
+            }
+        })
+    }
+
     #[expect(clippy::too_many_arguments)]
     async fn sharing_response_http(
         &self,
@@ -606,10 +705,9 @@ impl OpenID4VPFinal1_0 {
         response_uri: String,
         client_metadata: ClientMetadata,
         base_url: &str,
-        encryption_key: Option<PublicJwk>,
         interaction_id: &InteractionId,
         expires_at: Option<OffsetDateTime>,
-    ) -> Result<(ShareResponseData, OpenID4VPVerifierInteractionContent), VerificationProtocolError>
+    ) -> Result<(String, OpenID4VPVerifierStandardInteractionContent), VerificationProtocolError>
     {
         let nonce = utilities::generate_alphanumeric(32);
         let authorization_request = generate_authorization_request_params_final1_0(
@@ -623,16 +721,10 @@ impl OpenID4VPFinal1_0 {
             vec![],
         )?;
 
-        let transaction_data = transaction_data_from_interaction(proof).await?;
-        let interaction_content = OpenID4VPVerifierInteractionContent {
+        let interaction_content = OpenID4VPVerifierStandardInteractionContent {
             nonce,
             client_id: authorization_request.client_id.clone(),
-            dcql_query: authorization_request.dcql_query.clone(),
-            encryption_key,
-            client_id_scheme: Some(client_id_scheme),
-            dc_api_origin: None,
             response_uri: Some(response_uri),
-            common: CommonVerifierInteractionContent { transaction_data },
         };
 
         let authorization_request = create_openid4vp_final1_0_authorization_request(
@@ -654,7 +746,7 @@ impl OpenID4VPFinal1_0 {
             "{}://?{encoded_authorization_request}",
             self.params.url_scheme
         );
-        Ok((ShareResponseData::Url(url), interaction_content))
+        Ok((url, interaction_content))
     }
 
     #[expect(clippy::too_many_arguments)]
@@ -666,18 +758,22 @@ impl OpenID4VPFinal1_0 {
         dcql_query: DcqlQuery,
         client_metadata: ClientMetadata,
         encryption_key: Option<PublicJwk>,
-        params: Option<ShareProofRequestParamsDTO>,
+        params: Option<&ShareProofRequestParamsDTO>,
         expires_at: Option<OffsetDateTime>,
-    ) -> Result<(ShareResponseData, OpenID4VPVerifierInteractionContent), VerificationProtocolError>
-    {
+        transaction_data: Vec<TransactionDataRequest>,
+    ) -> Result<
+        (
+            DigitalCredentialGetRequest,
+            OpenID4VPVerifierDcApiInteractionContent,
+        ),
+        VerificationProtocolError,
+    > {
         let Some(ShareProofRequestParamsDTO {
             dc_api_origin: Some(origin),
             ..
         }) = params
         else {
-            return Err(VerificationProtocolError::InvalidRequest(
-                "Missing origin".to_string(),
-            ));
+            return Err(VerificationProtocolError::MissingDcApiOrigin);
         };
 
         let response_mode = if encryption_key.is_some() {
@@ -695,7 +791,7 @@ impl OpenID4VPFinal1_0 {
                 .map(|(_, attestation)| attestation)
                 .collect()
         };
-        let transaction_data = transaction_data_from_interaction(proof).await?;
+
         let nonce = utilities::generate_alphanumeric(32);
 
         let request = SignedAuthorizationRequestPayload {
@@ -709,28 +805,26 @@ impl OpenID4VPFinal1_0 {
                 dcql_query: dcql_query.clone(),
                 verifier_info,
                 transaction_data: transaction_data
-                    .iter()
-                    .map(|request| request.encoded.clone())
+                    .into_iter()
+                    .map(|request| request.encoded)
                     .collect(),
             },
         };
 
-        let interaction_content = OpenID4VPVerifierInteractionContent {
+        let interaction_content = OpenID4VPVerifierDcApiInteractionContent {
             nonce,
             client_id,
-            dcql_query,
-            encryption_key,
-            client_id_scheme: Some(client_id_scheme),
-            dc_api_origin: Some(origin),
-            response_uri: None,
-            common: CommonVerifierInteractionContent { transaction_data },
+            origin: origin.clone(),
         };
 
         let request = match client_id_scheme {
             ClientIdPrefix::RedirectUri | ClientIdPrefix::VerifierAttestation => {
-                return Err(VerificationProtocolError::Failed(format!(
-                    "Unsupported client_id_scheme: {client_id_scheme}"
-                )));
+                return Err(
+                    VerificationProtocolError::ClientIdSchemeTransportCombination(
+                        client_id_scheme,
+                        TransportType::DcApi,
+                    ),
+                );
             }
             ClientIdPrefix::X509SanDns | ClientIdPrefix::X509Hash => {
                 format_authorization_request_client_id_scheme_x509(
@@ -755,9 +849,7 @@ impl OpenID4VPFinal1_0 {
         };
 
         Ok((
-            ShareResponseData::DcApi(DigitalCredentialGetRequest::OpenID4VpV1Signed(
-                JWSCompactSerialized { request },
-            )),
+            DigitalCredentialGetRequest::OpenID4VpV1Signed(JWSCompactSerialized { request }),
             interaction_content,
         ))
     }
@@ -1110,14 +1202,20 @@ impl VerificationProtocol for OpenID4VPFinal1_0 {
         _callback: Option<BoxFuture<'static, ()>>,
         params: Option<ShareProofRequestParamsDTO>,
     ) -> Result<ShareResponse, VerificationProtocolError> {
-        let transport = proof.transport.as_ref().ok_or_else(|| {
-            VerificationProtocolError::Failed("Transport not selected".to_string())
-        })?;
-        let transport_type = self
-            .config
-            .transport
-            .get_type(transport)
-            .error_while("parsing transport")?;
+        let transport = match &proof.transport {
+            Some(transport_id) => vec![transport_id.to_owned()],
+            None => {
+                let interaction = proof.interaction.as_required_ref().await?;
+                let data: CreateProofInteractionData =
+                    deserialize_interaction_data(interaction.data.as_ref())?;
+                if data.transport.is_empty() {
+                    return Err(VerificationProtocolError::Failed(
+                        "Missing transport".to_string(),
+                    ));
+                }
+                data.transport
+            }
+        };
 
         let verifier_identifier = proof.verifier_identifier.as_required_ref().await?;
 
@@ -1138,108 +1236,7 @@ impl VerificationProtocol for OpenID4VPFinal1_0 {
             ));
         }
 
-        let response_uri = self
-            .base_url
-            .as_ref()
-            .map(|base_url| format!("{base_url}/ssi/openid4vp/final-1.0/response"));
-
-        let client_id_without_prefix = match client_id_scheme {
-            ClientIdPrefix::RedirectUri | ClientIdPrefix::VerifierAttestation => {
-                if transport_type != TransportType::Http {
-                    return Err(VerificationProtocolError::Failed(format!(
-                        "Unsupported transport: {} combined with client_id_scheme: {client_id_scheme}",
-                        transport
-                    )));
-                }
-
-                response_uri
-                    .as_ref()
-                    .ok_or(VerificationProtocolError::Failed("Missing base_url".into()))?
-                    .to_owned()
-            }
-            ClientIdPrefix::X509SanDns => {
-                let verifier_url = match transport_type {
-                    TransportType::Http => self
-                        .base_url
-                        .as_ref()
-                        .ok_or(VerificationProtocolError::Failed("Missing base_url".into()))?,
-                    TransportType::DcApi => {
-                        let Some(ShareProofRequestParamsDTO {
-                            dc_api_origin: Some(origin),
-                            ..
-                        }) = &params
-                        else {
-                            return Err(VerificationProtocolError::InvalidRequest(
-                                "Missing origin".to_string(),
-                            ));
-                        };
-
-                        origin
-                    }
-                    _ => {
-                        return Err(VerificationProtocolError::Failed(format!(
-                            "Unsupported transport: {}",
-                            transport
-                        )));
-                    }
-                };
-
-                let verifier_url = Url::parse(verifier_url)
-                    .map_err(|e| VerificationProtocolError::Failed(e.to_string()))?;
-
-                verifier_url
-                    .domain()
-                    .ok_or(VerificationProtocolError::Failed(format!(
-                        "Invalid verifier_url: {verifier_url}"
-                    )))?
-                    .to_string()
-            }
-            ClientIdPrefix::X509Hash => {
-                let verifier_certificate = proof
-                    .verifier_certificate
-                    .as_ref()
-                    .ok_or(VerificationProtocolError::Failed(
-                        "verifier_certificate is None".to_string(),
-                    ))?
-                    .as_ref()
-                    .await?;
-
-                fingerprint_into_sha256_thumbprint(&verifier_certificate.fingerprint)
-                    .error_while("computing x509_hash client_id")?
-            }
-            ClientIdPrefix::DecentralizedIdentifier => {
-                let verifier_identifier = proof
-                    .verifier_identifier
-                    .as_ref()
-                    .ok_or(VerificationProtocolError::Failed(
-                        "verifier_identifier is None".to_string(),
-                    ))?
-                    .as_ref()
-                    .await?;
-
-                let Identifier {
-                    data: IdentifierData::Did(verifier_did),
-                    ..
-                } = verifier_identifier.as_ref()
-                else {
-                    return Err(VerificationProtocolError::Failed(
-                        "proof is missing verifier DID, required for did client_id_scheme"
-                            .to_string(),
-                    ));
-                };
-
-                verifier_did.as_ref().await?.did.to_string()
-            }
-        };
-
-        let proof_schema = proof
-            .schema
-            .as_ref()
-            .ok_or(VerificationProtocolError::Failed(
-                "Proof schema not found".to_string(),
-            ))?
-            .as_ref()
-            .await?;
+        let proof_schema = proof.schema.as_required_ref().await?;
 
         let key_agreement_key =
             select_key_agreement_key_from_proof(proof, self.params.swiyu_mode, &*self.key_provider)
@@ -1269,51 +1266,106 @@ impl VerificationProtocol for OpenID4VPFinal1_0 {
             .interaction_expires_in_seconds
             .map(|interaction_expires_in| crate::clock::now_utc() + interaction_expires_in);
 
-        let (data, interaction_content) = match (transport_type, self.params.swiyu_mode) {
-            (TransportType::Http, _) => {
-                self.sharing_response_http(
-                    proof,
-                    client_id_without_prefix,
-                    client_id_scheme,
-                    dcql_query,
-                    response_uri
-                        .ok_or(VerificationProtocolError::Failed("Missing base_url".into()))?,
-                    client_metadata,
-                    self.base_url
-                        .as_ref()
-                        .ok_or(VerificationProtocolError::Failed("Missing base_url".into()))?,
-                    encryption_key,
-                    &interaction_id,
-                    expires_at,
-                )
-                .await?
-            }
-            (TransportType::DcApi, false) => {
-                self.sharing_response_dc_api(
-                    proof,
-                    client_id_without_prefix,
-                    client_id_scheme,
-                    dcql_query,
-                    client_metadata,
-                    encryption_key,
-                    params,
-                    expires_at,
-                )
-                .await?
-            }
-            _ => {
-                return Err(VerificationProtocolError::Failed(format!(
-                    "Unsupported transport: {}",
-                    transport
-                )));
-            }
+        let transaction_data = transaction_data_from_interaction(proof).await?;
+        let mut interaction_data = OpenID4VPVerifierInteractionContent {
+            common: CommonVerifierInteractionContent {
+                transaction_data: transaction_data.clone(),
+            },
+            dcql_query: dcql_query.clone(),
+            client_id_scheme: Some(client_id_scheme),
+            standard: None,
+            dc_api: None,
+            encryption_key: encryption_key.clone(),
+            transport: transport.clone(),
         };
 
-        Ok(ShareResponse {
-            data,
+        let mut response = ShareResponse {
+            url: None,
+            dc_api: None,
             interaction_id,
-            interaction_data: Some(serialize_interaction_data(&interaction_content)?),
+            interaction_data: None,
             expires_at,
+        };
+
+        let response_uri = self
+            .base_url
+            .as_ref()
+            .map(|base_url| format!("{base_url}/ssi/openid4vp/final-1.0/response"));
+
+        for transport in transport {
+            let transport_type = self
+                .config
+                .transport
+                .get_type(&transport)
+                .error_while("parsing transport")?;
+
+            let client_id_without_prefix = self
+                .verifier_extract_client_id_without_prefix(
+                    proof,
+                    client_id_scheme,
+                    response_uri.as_ref(),
+                    transport_type,
+                    params.as_ref(),
+                )
+                .await?;
+
+            match (transport_type, self.params.swiyu_mode) {
+                (TransportType::Http, _) => {
+                    let (url, interaction_content) = self
+                        .sharing_response_http(
+                            proof,
+                            client_id_without_prefix,
+                            client_id_scheme,
+                            dcql_query.clone(),
+                            response_uri
+                                .clone()
+                                .ok_or(VerificationProtocolError::Failed(
+                                    "Missing base_url".into(),
+                                ))?,
+                            client_metadata.clone(),
+                            self.base_url
+                                .as_ref()
+                                .ok_or(VerificationProtocolError::Failed(
+                                    "Missing base_url".into(),
+                                ))?,
+                            &interaction_id,
+                            expires_at,
+                        )
+                        .await?;
+
+                    interaction_data.standard = Some(interaction_content);
+                    response.url = Some(url);
+                }
+                (TransportType::DcApi, false) => {
+                    let (request, interaction_content) = self
+                        .sharing_response_dc_api(
+                            proof,
+                            client_id_without_prefix,
+                            client_id_scheme,
+                            dcql_query.clone(),
+                            client_metadata.clone(),
+                            encryption_key.clone(),
+                            params.as_ref(),
+                            expires_at,
+                            transaction_data.clone(),
+                        )
+                        .await?;
+
+                    interaction_data.dc_api = Some(interaction_content);
+                    response.dc_api = Some(request);
+                }
+                _ => {
+                    return Err(VerificationProtocolError::Failed(format!(
+                        "Unsupported transport: {}",
+                        transport
+                    )));
+                }
+            }
+        }
+
+        Ok(ShareResponse {
+            interaction_data: Some(serialize_interaction_data(&interaction_data)?),
+            ..response
         })
     }
 

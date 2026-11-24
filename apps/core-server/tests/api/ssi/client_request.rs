@@ -353,10 +353,12 @@ async fn test_get_client_request_final1_includes_transaction_data() {
     let interaction = fixtures::create_interaction(
         &context.db.db_conn,
         json!({
-          "nonce": "QnoICmZxqAUZdOlPJRVtbJrrHJRTDwCM",
-          "client_id": "redirect_uri:https://verifier.example/response",
+          "standard": {
+            "nonce": "QnoICmZxqAUZdOlPJRVtbJrrHJRTDwCM",
+            "client_id": "redirect_uri:https://verifier.example/response",
+            "response_uri": "https://verifier.example/response"
+          },
           "client_id_scheme": "redirect_uri",
-          "response_uri": "https://verifier.example/response",
           "dcql_query": {
             "credentials": [
               {

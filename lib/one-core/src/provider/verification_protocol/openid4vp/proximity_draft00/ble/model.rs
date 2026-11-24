@@ -4,6 +4,7 @@ use standardized_types::openid4vp::{AuthorizationRequest, VpTokenResponse};
 use uuid::Uuid;
 
 use super::BLEPeer;
+use crate::provider::verification_protocol::openid4vp::model::OpenID4VPVerifierStandardInteractionContent;
 
 /// Interaction data used for OpenID4VP over BLE
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -21,8 +22,8 @@ pub(crate) struct BLEOpenID4VPInteractionDataHolder {
 /// Interaction data used for OpenID4VP over BLE
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub(crate) struct BLEOpenID4VPInteractionDataVerifier {
-    pub client_id: String,
-    pub nonce: String,
+    pub standard: OpenID4VPVerifierStandardInteractionContent,
+
     pub task_id: Uuid,
     pub peer: BLEPeer,
     pub mdoc_generated_nonce: Option<String>,
@@ -62,8 +63,11 @@ mod tests {
             credential_sets: None,
         };
         let data = BLEOpenID4VPInteractionDataVerifier {
-            client_id: "client_id".to_string(),
-            nonce: "nonce".to_string(),
+            standard: OpenID4VPVerifierStandardInteractionContent {
+                client_id: "client_id".to_string(),
+                nonce: "nonce".to_string(),
+                response_uri: None,
+            },
             task_id: Uuid::new_v4(),
             peer: BLEPeer {
                 device_info: DeviceInfo::new("address".to_string(), 16),
@@ -97,9 +101,10 @@ mod tests {
 
         let deserialized: OpenID4VPVerifierInteractionContent =
             deserialize_interaction_data(Some(&serialized)).unwrap();
+        let standard = deserialized.standard.unwrap();
 
-        assert_eq!(deserialized.client_id, "client_id");
-        assert_eq!(deserialized.nonce, "nonce");
+        assert_eq!(standard.client_id, "client_id");
+        assert_eq!(standard.nonce, "nonce");
         assert_eq!(deserialized.dcql_query, dcql_query);
     }
 }

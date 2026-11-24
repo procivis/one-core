@@ -7,7 +7,9 @@ use shared_types::DidValue;
 use similar_asserts::assert_eq;
 use standardized_types::jwk::{PublicJwk, PublicJwkEc};
 
-use crate::config::core_config::{FormatType, KeyAlgorithmType, VerificationProtocolType};
+use crate::config::core_config::{
+    FormatType, KeyAlgorithmType, TransportType, VerificationProtocolType,
+};
 use crate::proto::http_client::HttpClient;
 use crate::proto::http_client::reqwest_client::ReqwestClient;
 use crate::provider::credential_formatter::model::{MockSignatureProvider, MockTokenVerifier};
@@ -320,6 +322,7 @@ async fn test_parse_presentation_multi_tokens() {
             Box::new(token_verifier),
             ExtractPresentationCtx {
                 verification_protocol_type: VerificationProtocolType::OpenId4VpFinal1_0,
+                transport_type: TransportType::Http,
                 nonce: None,
                 format_nonce: None,
                 issuance_date: None,

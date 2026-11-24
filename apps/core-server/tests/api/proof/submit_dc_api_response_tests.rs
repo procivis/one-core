@@ -1,20 +1,26 @@
 use ciborium::cbor;
 use ct_codecs::{Base64UrlSafeNoPadding, Encoder};
 use one_core::model::history::HistoryAction;
+use one_core::model::interaction::InteractionType;
 use one_core::model::proof::{Proof, ProofStateEnum};
 use serde_json::{Value, json};
 use similar_asserts::assert_eq;
 use standardized_types::openid4vp::dc_api::{DigitalCredential, IsoMdocResponse};
 
-use crate::fixtures::assert_history_count;
+use crate::fixtures::{assert_history_count, create_interaction};
 use crate::utils::api_clients::proofs::ShareProofTestParams;
 use crate::utils::context::TestContext;
 use crate::utils::db_clients::credential_schemas::TestingCreateSchemaParams;
 use crate::utils::db_clients::proof_schemas::{CreateProofClaim, CreateProofInputSchema};
-use crate::utils::db_clients::proofs::TestingProofParams;
+use crate::utils::db_clients::proofs::{TestingProofParams, TestingTransport};
 
 /// Creates an MDOC proof using the given `protocol` over DC_API and shares it, leaving it in the `PENDING` state
 async fn prepare_pending_dc_api_proof(protocol: &str) -> (TestContext, Proof) {
+    prepare_pending_proof(protocol, &["DC_API"]).await
+}
+
+/// Creates an MDOC proof using the given `protocol` and `transports` and shares it, leaving it in the `PENDING` state
+async fn prepare_pending_proof(protocol: &str, transports: &[&str]) -> (TestContext, Proof) {
     let (context, organisation, identifier, certificate, key) =
         TestContext::new_with_certificate_identifier(None).await;
 
@@ -60,6 +66,23 @@ async fn prepare_pending_dc_api_proof(protocol: &str) -> (TestContext, Proof) {
         )
         .await;
 
+    // multiple transports are stored in the interaction data, proof transport is left empty
+    let (transport, interaction) = match transports {
+        [transport] => (TestingTransport::Set((*transport).into()), None),
+        transports => (
+            TestingTransport::None,
+            Some(
+                create_interaction(
+                    &context.db.db_conn,
+                    &serde_json::to_vec(&json!({ "transport": transports })).unwrap(),
+                    &organisation,
+                    InteractionType::Verification,
+                )
+                .await,
+            ),
+        ),
+    };
+
     let proof = context
         .db
         .proofs
@@ -71,7 +94,8 @@ async fn prepare_pending_dc_api_proof(protocol: &str) -> (TestContext, Proof) {
                 verifier_certificate: Some(certificate),
                 verifier_key: Some(key),
                 proof_schema: Some(proof_schema),
-                transport: Some("DC_API".to_string()),
+                transport,
+                interaction,
                 ..Default::default()
             },
         )
@@ -149,6 +173,28 @@ async fn test_submit_dc_api_response_invalid_device_response_sets_proof_to_error
         .await;
 
     // THEN
+    assert_eq!(resp.status(), 400);
+    assert_eq!("BR_0528", resp.error_code().await);
+
+    let proof = context.db.proofs.get(&proof.id).await;
+    assert_eq!(proof.state, ProofStateEnum::Error);
+    assert_history_count(&context, &proof.id.into(), HistoryAction::Errored, 1).await;
+}
+
+#[tokio::test]
+async fn test_submit_dc_api_response_openid4vp_http_and_dc_api_transports() {
+    // GIVEN
+    let (context, proof) = prepare_pending_proof("OPENID4VP_FINAL1", &["HTTP", "DC_API"]).await;
+    assert_eq!(proof.transport, None);
+
+    // WHEN
+    let resp = context
+        .api
+        .proofs
+        .submit_dc_api_response(proof.id, &dummy_openid4vp_dc_api_response(&proof).await)
+        .await;
+
+    // THEN the submission is accepted for processing over DC_API and fails on the invalid presentation
     assert_eq!(resp.status(), 400);
     assert_eq!("BR_0528", resp.error_code().await);
 

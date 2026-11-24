@@ -65,7 +65,7 @@ use crate::provider::provider_directory::InitializationError;
 use crate::provider::verification_protocol::dto::{
     Feature, FormattedCredentialPresentation, InvitationRequest, InvitationResponseDTO,
     PresentationDefinitionV2ResponseDTO, PresentationDefinitionVersion, ShareResponse,
-    ShareResponseData, VerificationProtocolCapabilities,
+    VerificationProtocolCapabilities,
 };
 use crate::provider::verification_protocol::error::VerificationProtocolError;
 use crate::provider::verification_protocol::mapper::proof_from_handle_invitation;
@@ -505,7 +505,8 @@ impl VerificationProtocol for OpenID4VPProximityDraft00 {
                 )
                 .await
                 .map(|url| ShareResponse {
-                    data: ShareResponseData::Url(url.to_string()),
+                    url: Some(url.to_string()),
+                    dc_api: None,
                     interaction_id,
                     interaction_data: None,
                     expires_at,
@@ -533,7 +534,8 @@ impl VerificationProtocol for OpenID4VPProximityDraft00 {
                 )
                 .await
                 .map(|url| ShareResponse {
-                    data: ShareResponseData::Url(url.to_string()),
+                    url: Some(url.to_string()),
+                    dc_api: None,
                     interaction_id,
                     interaction_data: None,
                     expires_at,
@@ -581,11 +583,12 @@ impl VerificationProtocol for OpenID4VPProximityDraft00 {
 
                 let url = merge_query_params(mqtt_url, ble_url);
                 Ok(ShareResponse {
-                    data: ShareResponseData::Url(url.to_string()),
+                    url: Some(url.to_string()),
+                    dc_api: None,
                     interaction_id,
                     interaction_data: Some(serialize_interaction_data(
                         &CreateProofInteractionData {
-                            transport: transports.iter().map(|(id, _)| id.clone()).collect(),
+                            transport: transports.into_iter().map(|(id, _)| id).collect(),
                             common: Default::default(),
                         },
                     )?),

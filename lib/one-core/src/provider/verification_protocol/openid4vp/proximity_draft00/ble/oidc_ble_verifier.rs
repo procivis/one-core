@@ -33,6 +33,7 @@ use crate::proto::bluetooth_low_energy::low_level::dto::{
     CharacteristicPermissions, CharacteristicProperties, ConnectionEvent,
     CreateCharacteristicOptions, DeviceInfo, ServiceDescription,
 };
+use crate::provider::verification_protocol::openid4vp::model::OpenID4VPVerifierStandardInteractionContent;
 use crate::provider::verification_protocol::openid4vp::proximity_draft00::KeyAgreementKey;
 use crate::provider::verification_protocol::openid4vp::proximity_draft00::async_verifier_flow::{
     HolderResponse, HolderSubmission, ProximityVerifierTransport, SubmissionData,
@@ -124,8 +125,11 @@ impl ProximityVerifierTransport for BleVerifierTransport {
                 submission,
                 dcql_query,
             } => BLEOpenID4VPInteractionDataVerifier {
-                client_id: request.client_id.to_owned(),
-                nonce,
+                standard: OpenID4VPVerifierStandardInteractionContent {
+                    client_id: request.client_id.to_owned(),
+                    nonce,
+                    response_uri: None,
+                },
                 task_id: self.task_id,
                 peer: context.peer,
                 mdoc_generated_nonce: None,

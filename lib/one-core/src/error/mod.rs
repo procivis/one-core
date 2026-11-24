@@ -1181,6 +1181,12 @@ pub enum ErrorCode {
 
     #[strum(message = "Credential schema is not a batch schema")]
     BR_0529,
+
+    #[strum(message = "Missing DC-API origin")]
+    BR_0530,
+
+    #[strum(message = "ClientId scheme/transport combination not supported")]
+    BR_0531,
 }
 
 /// Extra detail some errors carry into the response body, next to their error code.

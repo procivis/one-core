@@ -24,7 +24,7 @@ use crate::provider::provider_directory::InitializationError;
 use crate::provider::verification_protocol::dto::{
     Feature, FormattedCredentialPresentation, InvitationRequest, InvitationResponseDTO,
     PresentationDefinitionV2ResponseDTO, PresentationDefinitionVersion, ShareResponse,
-    ShareResponseData, VerificationProtocolCapabilities,
+    VerificationProtocolCapabilities,
 };
 use crate::provider::verification_protocol::openid4vp::VerificationProtocolError;
 use crate::provider::verification_protocol::openid4vp::final1_0::OpenID4VPFinal1_0;
@@ -251,8 +251,16 @@ impl VerificationProtocol for OpenID4VPFinalSwiyu {
             .await?;
         let mut interaction_data: OpenID4VPVerifierInteractionContent =
             deserialize_interaction_data(response.interaction_data.as_ref())?;
-        let mut response_url: Url = interaction_data
+        let standard =
+            interaction_data
+                .standard
+                .as_mut()
+                .ok_or(VerificationProtocolError::Failed(
+                    "missing response_uri".to_string(),
+                ))?;
+        let mut response_url: Url = standard
             .response_uri
+            .as_ref()
             .ok_or(VerificationProtocolError::Failed(
                 "missing response_uri".to_string(),
             ))?
@@ -266,17 +274,16 @@ impl VerificationProtocol for OpenID4VPFinalSwiyu {
             "/ssi/openid4vp/final-1.0-swiyu/response/{}",
             response.interaction_id
         ));
-        interaction_data.response_uri = Some(response_url.to_string());
+        standard.response_uri = Some(response_url.to_string());
 
         response.interaction_data = Some(serialize_interaction_data(&interaction_data)?);
 
-        let ShareResponseData::Url(url) = &response.data else {
+        let Some(url) = &response.url else {
             return Err(VerificationProtocolError::Failed(
                 "Invalid shared content".to_string(),
             ));
         };
-        response.data =
-            ShareResponseData::Url(url.to_owned().replace("final-1.0", "final-1.0-swiyu"));
+        response.url = Some(url.to_owned().replace("final-1.0", "final-1.0-swiyu"));
         Ok(response)
     }
 
