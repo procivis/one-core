@@ -55,8 +55,8 @@ fn revokes_successfully() -> MockCredentialValidityManager {
     let mut credential_validity_manager = MockCredentialValidityManager::new();
     credential_validity_manager
         .expect_change_credential_state()
-        .withf(|_, state| matches!(state, ChangeCredentialState::Revoked))
-        .returning(|_, _| Ok(()));
+        .withf(|_, state, _| matches!(state, ChangeCredentialState::Revoked))
+        .returning(|_, _, _| Ok(()));
     credential_validity_manager
 }
 
@@ -569,7 +569,7 @@ async fn test_pid_that_cannot_be_revoked_is_reported() {
     credential_validity_manager
         .expect_change_credential_state()
         .once()
-        .returning(|_, _| {
+        .returning(|_, _, _| {
             Err(CredentialValidityManagerError::MappingError(
                 "no revocation method".to_string(),
             ))
@@ -611,8 +611,10 @@ async fn test_batch_parent_that_cannot_be_revoked_is_only_reported() {
     credential_validity_manager
         .expect_change_credential_state()
         .once()
-        .withf(move |id, state| *id == parent_id && matches!(state, ChangeCredentialState::Revoked))
-        .returning(|_, _| {
+        .withf(move |id, state, _| {
+            *id == parent_id && matches!(state, ChangeCredentialState::Revoked)
+        })
+        .returning(|_, _, _| {
             Err(CredentialValidityManagerError::NoRevocationMethod(
                 CredentialSchemaId::new(),
             ))
@@ -655,8 +657,8 @@ async fn test_failed_revocation_does_not_stop_the_check() {
     credential_validity_manager
         .expect_change_credential_state()
         .times(2)
-        .withf(|_, state| matches!(state, ChangeCredentialState::Revoked))
-        .returning(move |id, _| {
+        .withf(|_, state, _| matches!(state, ChangeCredentialState::Revoked))
+        .returning(move |id, _, _| {
             if *id == failing_id {
                 Err(CredentialValidityManagerError::MappingError(
                     "revocation failed".to_string(),

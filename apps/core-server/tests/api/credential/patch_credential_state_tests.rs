@@ -36,6 +36,8 @@ async fn test_patch_credential_state_deserializes_all_known_states() {
         json!({"state": "SUSPENDED"}),
         json!({"state": "SUSPENDED", "suspendEndDate": "2023-06-09T14:19:57.000Z"}),
         json!({"state": "EXPIRING"}),
+        json!({"state": "REVOKED", "reason": {"description": "lost", "code": 3}}),
+        json!({"state": "REVOKED", "reason": {"description": "lost\nand found"}}),
     ] {
         // WHEN
         let resp = context
@@ -87,21 +89,38 @@ async fn test_patch_credential_state_fails_on_unknown_field() {
     let context = TestContext::new(None).await;
     let id = random_credential_id();
 
-    // NOTE: deny_unknown_fields only takes effect for the struct-shaped `Suspended` variant here;
-    // serde's internally-tagged enum support does not enforce it for unit variants like
-    // `Accepted` (see https://github.com/serde-rs/serde/issues/1358) - extra fields sent
-    // alongside e.g. `"state": "ACCEPTED"` are currently silently ignored.
-    let resp = context
-        .api
-        .credentials
-        .patch_state(
-            &id,
-            json!({"state": "SUSPENDED", "unexpected": "field"}),
-            None,
-        )
-        .await;
+    for state in ["ACCEPTED", "REVOKED", "SUSPENDED", "EXPIRING"] {
+        let resp = context
+            .api
+            .credentials
+            .patch_state(&id, json!({"state": state, "unexpected": "field"}), None)
+            .await;
 
-    assert_eq!(resp.status(), 400);
+        assert_eq!(resp.status(), 400, "state {state}");
+    }
+}
+
+#[tokio::test]
+async fn test_patch_credential_state_fails_on_invalid_reason() {
+    let context = TestContext::new(None).await;
+    let id = random_credential_id();
+
+    for reason in [
+        json!({"nested": {"key": "value"}}),
+        json!({"list": ["value"]}),
+        json!({"flag": true}),
+        json!({"empty": null}),
+        json!({"description": "a".repeat(500)}),
+    ] {
+        let resp = context
+            .api
+            .credentials
+            .patch_state(&id, json!({"state": "REVOKED", "reason": reason}), None)
+            .await;
+
+        assert_eq!(resp.status(), 400, "reason {reason}");
+        assert_eq!(resp.error_code().await, "BR_0532");
+    }
 }
 
 #[tokio::test]
@@ -657,6 +676,7 @@ async fn test_patch_credential_state_revoked_with_webhook(
                     .patch_credential_state(
                         &credential.common().id,
                         one_core::service::credential::dto::ChangeCredentialStateDTO::Revoked,
+                        None,
                     )
                     .await?;
                 // Keep the outer transaction open after the state update's
@@ -1197,7 +1217,11 @@ async fn test_patch_credential_state_suspend_batch_parent_with_already_suspended
         .credentials
         .patch_state(
             &parent.common().id,
-            json!({"state": "SUSPENDED", "suspendEndDate": new_end_date_str}),
+            json!({
+                "state": "SUSPENDED",
+                "suspendEndDate": new_end_date_str,
+                "reason": {"description": "lost"}
+            }),
             None,
         )
         .await;
@@ -1216,11 +1240,43 @@ async fn test_patch_credential_state_suspend_batch_parent_with_already_suspended
             },
             credential.common().state
         );
+        // only the patched credential, the parent, gets the reason
+        let expected_reason =
+            (credential_id == parent.common().id).then(|| json!({"description": "lost"}));
+        assert_eq!(
+            expected_reason
+                .as_ref()
+                .and_then(|reason| reason.as_object()),
+            credential.common().state_reason.as_ref()
+        );
         assert_eq!(
             Some(new_end_date),
             credential.common().state.suspend_end_date()
         );
     }
+
+    // WHEN the parent and its items already have the requested state
+    let resp = context
+        .api
+        .credentials
+        .patch_state(
+            &parent.common().id,
+            json!({
+                "state": "SUSPENDED",
+                "suspendEndDate": new_end_date_str,
+                "reason": {"description": "stolen"}
+            }),
+            None,
+        )
+        .await;
+
+    // THEN no state changes, so the parent keeps its reason
+    assert_eq!(resp.status(), 204);
+    let parent = context.db.credentials.get(&parent.common().id).await;
+    assert_eq!(
+        json!({"description": "lost"}).as_object(),
+        parent.common().state_reason.as_ref()
+    );
 }
 
 #[tokio::test]
@@ -1263,4 +1319,85 @@ async fn test_patch_credential_state_reapplying_the_current_state_is_a_noop() {
         0,
     )
     .await;
+}
+
+#[tokio::test]
+async fn test_patch_credential_state_reason_success() {
+    // GIVEN
+    let (context, organisation, _issuer_did, identifier, ..) =
+        TestContext::new_with_did(None).await;
+    let credential_schema = context
+        .db
+        .credential_schemas
+        .create("test", &organisation, Default::default())
+        .await;
+    let credential = context
+        .db
+        .credentials
+        .create(
+            &credential_schema,
+            CredentialStateEnum::Accepted,
+            &identifier,
+            "OPENID4VCI_FINAL1",
+            TestingCredentialParams::default(),
+        )
+        .await;
+    let revocation_list = context
+        .db
+        .revocation_lists
+        .create(
+            identifier,
+            Some(TestingRevocationListParams {
+                r#type: Some("BITSTRINGSTATUSLIST".into()),
+                purpose: Some(RevocationListPurpose::Suspension),
+                ..Default::default()
+            }),
+        )
+        .await;
+    context
+        .db
+        .revocation_lists
+        .create_credential_entry(revocation_list.id, credential.common().id, 0)
+        .await;
+
+    let resp = context.api.credentials.get(&credential.common().id).await;
+    assert_eq!(resp.status(), 200);
+    assert!(resp.json_value().await["stateReason"].is_null());
+
+    for (body, expected_state, expected_reason) in [
+        (
+            json!({"state": "SUSPENDED", "reason": {"description": "lost", "code": 3}}),
+            "SUSPENDED",
+            json!({"description": "lost", "code": 3}),
+        ),
+        // the reason is not updated on a no-op state transition
+        (
+            json!({"state": "SUSPENDED", "reason": {"description": "stolen"}}),
+            "SUSPENDED",
+            json!({"description": "lost", "code": 3}),
+        ),
+        // the reason is replaced on a valid state transition
+        (
+            json!({"state": "ACCEPTED", "reason": {"description": "found"}}),
+            "ACCEPTED",
+            json!({"description": "found"}),
+        ),
+        // a state change with no reason removes the reason
+        (json!({"state": "SUSPENDED"}), "SUSPENDED", json!(null)),
+    ] {
+        // WHEN
+        let resp = context
+            .api
+            .credentials
+            .patch_state(&credential.common().id, body, None)
+            .await;
+
+        // THEN
+        assert_eq!(resp.status(), 204);
+        let resp = context.api.credentials.get(&credential.common().id).await;
+        assert_eq!(resp.status(), 200);
+        let resp = resp.json_value().await;
+        assert_eq!(resp["state"], expected_state);
+        assert_eq!(resp["stateReason"], expected_reason);
+    }
 }

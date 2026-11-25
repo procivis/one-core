@@ -1304,7 +1304,11 @@ async fn test_revoke_credential_success_with_accepted_credential() {
     });
 
     validity_manager
-        .change_credential_state(&credential.common().id, ChangeCredentialState::Revoked)
+        .change_credential_state(
+            &credential.common().id,
+            ChangeCredentialState::Revoked,
+            None,
+        )
         .await
         .unwrap();
 }
@@ -1375,7 +1379,11 @@ async fn test_revoke_credential_success_with_suspended_credential(
     });
 
     validity_manager
-        .change_credential_state(&credential.common().id, ChangeCredentialState::Revoked)
+        .change_credential_state(
+            &credential.common().id,
+            ChangeCredentialState::Revoked,
+            None,
+        )
         .await
         .unwrap();
 }
@@ -1411,6 +1419,7 @@ async fn test_suspend_credential_failed_cannot_suspend_revoked_credential() {
             ChangeCredentialState::Suspended {
                 suspend_end_date: None,
             },
+            None,
         )
         .await
         .unwrap_err();
@@ -1509,6 +1518,7 @@ async fn test_suspend_credential_success(
             ChangeCredentialState::Suspended {
                 suspend_end_date: Some(suspend_end_date),
             },
+            None,
         )
         .await
         .unwrap();
@@ -1579,7 +1589,11 @@ async fn test_reactivate_credential_success(
     });
 
     validity_manager
-        .change_credential_state(&credential.common().id, ChangeCredentialState::Accepted)
+        .change_credential_state(
+            &credential.common().id,
+            ChangeCredentialState::Accepted,
+            None,
+        )
         .await
         .unwrap();
 }
@@ -1609,7 +1623,11 @@ async fn test_reactivate_credential_failed_cannot_reactivate_revoked_credential(
     });
 
     let result = validity_manager
-        .change_credential_state(&credential.common().id, ChangeCredentialState::Accepted)
+        .change_credential_state(
+            &credential.common().id,
+            ChangeCredentialState::Accepted,
+            None,
+        )
         .await
         .unwrap_err();
 
@@ -1641,7 +1659,11 @@ async fn test_revoke_credential_invalid_role() {
     });
 
     let result = validity_manager
-        .change_credential_state(&credential.common().id, ChangeCredentialState::Revoked)
+        .change_credential_state(
+            &credential.common().id,
+            ChangeCredentialState::Revoked,
+            None,
+        )
         .await
         .unwrap_err();
 
@@ -1769,6 +1791,7 @@ async fn test_revoke_credential_batch_parent() {
         .change_credential_state(
             &parent_credential.common().id,
             ChangeCredentialState::Revoked,
+            None,
         )
         .await
         .unwrap();
@@ -1907,6 +1930,7 @@ async fn test_revoke_credential_batch_item() {
         .change_credential_state(
             &child_credential.common().id,
             ChangeCredentialState::Revoked,
+            None,
         )
         .await
         .unwrap();
@@ -2024,6 +2048,7 @@ async fn reactivate_batch_item_leaves_parent_untouched(parent_state: CredentialS
         .change_credential_state(
             &child_credential.common().id,
             ChangeCredentialState::Accepted,
+            None,
         )
         .await
         .unwrap();
@@ -2245,6 +2270,7 @@ async fn test_suspend_multiformat_credential_one_format_unsupported() {
             ChangeCredentialState::Suspended {
                 suspend_end_date: None,
             },
+            None,
         )
         .await
         .unwrap();
@@ -2392,6 +2418,7 @@ async fn test_suspend_multiformat_credential_all_formats_unsupported() {
             ChangeCredentialState::Suspended {
                 suspend_end_date: None,
             },
+            None,
         )
         .await;
     assert_eq!(result.unwrap_err().error_code(), ErrorCode::BR_0098);
@@ -2421,7 +2448,7 @@ async fn test_credential_ops_session_org_mismatch() {
     });
 
     let result = validity_manager
-        .change_credential_state(&CredentialId::new(), ChangeCredentialState::Accepted)
+        .change_credential_state(&CredentialId::new(), ChangeCredentialState::Accepted, None)
         .await;
     assert_eq!(result.unwrap_err().error_code(), ErrorCode::BR_0178);
     let result = validity_manager
@@ -2918,7 +2945,7 @@ async fn test_revoke_expiring_batch_parent() {
     );
 
     validity_manager
-        .change_credential_state(&parent.common().id, ChangeCredentialState::Revoked)
+        .change_credential_state(&parent.common().id, ChangeCredentialState::Revoked, None)
         .await
         .unwrap();
 
@@ -2968,6 +2995,7 @@ async fn test_suspend_batch_parent_with_already_suspended_item() {
             ChangeCredentialState::Suspended {
                 suspend_end_date: Some(new_end_date),
             },
+            None,
         )
         .await
         .unwrap();
@@ -2992,12 +3020,6 @@ async fn test_suspend_batch_parent_with_already_suspended_item() {
             ),
             (
                 items[1].common().id,
-                CredentialStateEnum::Suspended {
-                    suspend_end_date: Some(new_end_date)
-                }
-            ),
-            (
-                parent.common().id,
                 CredentialStateEnum::Suspended {
                     suspend_end_date: Some(new_end_date)
                 }
@@ -3032,6 +3054,7 @@ async fn test_suspend_batch_parent_skips_items_that_cannot_follow() {
             ChangeCredentialState::Suspended {
                 suspend_end_date: None,
             },
+            None,
         )
         .await
         .unwrap();
@@ -3085,6 +3108,7 @@ async fn test_suspend_batch_parent_with_only_terminal_items() {
             ChangeCredentialState::Suspended {
                 suspend_end_date: None,
             },
+            None,
         )
         .await
         .unwrap();
@@ -3123,7 +3147,7 @@ async fn test_flagging_a_batch_parent_as_expiring_leaves_items_untouched() {
     );
 
     validity_manager
-        .change_credential_state(&parent.common().id, ChangeCredentialState::Expiring)
+        .change_credential_state(&parent.common().id, ChangeCredentialState::Expiring, None)
         .await
         .unwrap();
 
@@ -3156,7 +3180,7 @@ async fn test_clearing_the_expiring_flag_leaves_items_untouched() {
     );
 
     validity_manager
-        .change_credential_state(&parent.common().id, ChangeCredentialState::Accepted)
+        .change_credential_state(&parent.common().id, ChangeCredentialState::Accepted, None)
         .await
         .unwrap();
 
@@ -3196,7 +3220,7 @@ async fn test_reapplying_the_current_state_is_a_noop(
     );
 
     validity_manager
-        .change_credential_state(&credential.common().id, change)
+        .change_credential_state(&credential.common().id, change, None)
         .await
         .unwrap();
 
@@ -3223,7 +3247,11 @@ async fn test_expiring_is_not_supported_for_single_credentials() {
     );
 
     let error = validity_manager
-        .change_credential_state(&credential.common().id, ChangeCredentialState::Expiring)
+        .change_credential_state(
+            &credential.common().id,
+            ChangeCredentialState::Expiring,
+            None,
+        )
         .await
         .unwrap_err();
 
@@ -3448,7 +3476,7 @@ async fn test_revoke_batch_parent_calls_each_revocation_method_once_in_method_or
     });
 
     validity_manager
-        .change_credential_state(&parent.common().id, ChangeCredentialState::Revoked)
+        .change_credential_state(&parent.common().id, ChangeCredentialState::Revoked, None)
         .await
         .unwrap();
 

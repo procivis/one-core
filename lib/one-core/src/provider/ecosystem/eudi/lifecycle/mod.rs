@@ -155,7 +155,7 @@ impl EudiEcosystem {
         let credential_id = credential.common().id;
         match self
             .credential_validity_manager
-            .change_credential_state(&credential_id, ChangeCredentialState::Revoked)
+            .change_credential_state(&credential_id, ChangeCredentialState::Revoked, None)
             .await
         {
             Ok(()) => result.revoked_credential_ids.push(credential_id),

@@ -1187,6 +1187,9 @@ pub enum ErrorCode {
 
     #[strum(message = "ClientId scheme/transport combination not supported")]
     BR_0531,
+
+    #[strum(message = "Invalid credential state reason")]
+    BR_0532,
 }
 
 /// Extra detail some errors carry into the response body, next to their error code.

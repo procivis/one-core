@@ -506,6 +506,7 @@ fn map_to_filtered_dto(
         expires_at: full_dto.expires_at,
         consumed_at: full_dto.consumed_at,
         state: full_dto.state,
+        state_reason: full_dto.state_reason,
         last_modified: full_dto.last_modified,
         schema: full_dto.schema,
         issuer: full_dto.issuer,

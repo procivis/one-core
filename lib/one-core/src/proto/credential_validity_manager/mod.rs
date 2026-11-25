@@ -11,8 +11,8 @@ use crate::error::{
     ContextWithErrorCode, ErrorCode, ErrorCodeMixin, ErrorCodeMixinExt, NestedError,
 };
 use crate::model::credential::{
-    Credential, CredentialFilterValue, CredentialRole, CredentialStateEnum, CredentialType,
-    CredentialView, HolderCredentialData, UpdateCredentialRequest,
+    Credential, CredentialFilterValue, CredentialRole, CredentialStateEnum, CredentialStateReason,
+    CredentialType, CredentialView, HolderCredentialData, UpdateCredentialRequest,
 };
 use crate::model::credential_schema::CredentialSchema;
 use crate::model::identifier::{Identifier, IdentifierData};
@@ -56,6 +56,7 @@ pub trait CredentialValidityManager: Send + Sync {
         &self,
         credential_id: &CredentialId,
         change_credential_state: ChangeCredentialState,
+        state_reason: Option<CredentialStateReason>,
     ) -> Result<(), Error>;
 
     async fn check_holder_credential_validity(
@@ -169,16 +170,21 @@ impl CredentialValidityManagerImpl {
         credential: Credential,
         credential_schema: CredentialSchema,
         change: ChangeCredentialState,
+        state_reason: Option<&CredentialStateReason>,
     ) -> Result<(), Error> {
         let target_state = CredentialStateEnum::from(change);
+        // a batch parent can already have the target state, with only its items left to follow
+        let state_changes = credential.common().state != target_state;
 
         let revocation_state = match change.revocation_state() {
             // `Expiring` is a flag on the batch parent alone - a batch item can never hold that
             // state, so raising the flag leaves the items untouched
             None => {
-                return self
-                    .set_credential_state(credential.common().id, target_state)
-                    .await;
+                if state_changes {
+                    self.set_credential_state(credential.common().id, target_state, state_reason)
+                        .await?;
+                }
+                return Ok(());
             }
             // ... and clearing it again is parent-only for the same reason: the items were never
             // marked when it was raised, so there is nothing to restore on them
@@ -186,7 +192,7 @@ impl CredentialValidityManagerImpl {
                 if credential.common().state == CredentialStateEnum::Expiring =>
             {
                 return self
-                    .set_credential_state(credential.common().id, target_state)
+                    .set_credential_state(credential.common().id, target_state, state_reason)
                     .await;
             }
             Some(revocation_state) => revocation_state,
@@ -196,8 +202,13 @@ impl CredentialValidityManagerImpl {
             Credential::IssuerSingle { .. }
             | Credential::HolderSingle { .. }
             | Credential::Verifier { .. } => {
-                self.change_revocation_state(&credential, &credential_schema, revocation_state)
-                    .await?;
+                self.change_revocation_state(
+                    &credential,
+                    &credential_schema,
+                    revocation_state,
+                    state_reason,
+                )
+                .await?;
             }
             Credential::IssuerBatchItem { parent, .. }
             | Credential::HolderBatchItem { parent, .. } => {
@@ -215,6 +226,7 @@ impl CredentialValidityManagerImpl {
                             &credential,
                             &credential_schema,
                             revocation_state,
+                            state_reason,
                         )
                         .await?;
 
@@ -295,6 +307,8 @@ impl CredentialValidityManagerImpl {
                                     &revocation_method_id,
                                     &batch_item_ids,
                                     revocation_state,
+                                    // the reason belongs to the patched credential, the parent
+                                    None,
                                 )
                                 .await
                             {
@@ -309,8 +323,14 @@ impl CredentialValidityManagerImpl {
                         }
 
                         // batch parent not linked directly with any technical credential, only update state
-                        self.update_credential_state(credential.common().id, revocation_state)
+                        if state_changes {
+                            self.update_credential_state(
+                                credential.common().id,
+                                revocation_state,
+                                state_reason,
+                            )
                             .await?;
+                        }
 
                         Ok::<_, Error>(())
                     }
@@ -346,12 +366,14 @@ impl CredentialValidityManagerImpl {
         &self,
         credential_id: CredentialId,
         state: CredentialStateEnum,
+        state_reason: Option<&CredentialStateReason>,
     ) -> Result<(), Error> {
         self.credential_repository
             .update_credential(
                 credential_id,
                 UpdateCredentialRequest {
                     state: Some(state),
+                    state_reason: state_reason.cloned(),
                     ..Default::default()
                 },
             )
@@ -365,6 +387,7 @@ impl CredentialValidityManagerImpl {
         credential: &Credential,
         credential_schema: &CredentialSchema,
         revocation_state: RevocationState,
+        state_reason: Option<&CredentialStateReason>,
     ) -> Result<(), Error> {
         let revocation_method_id = self
             .revocation_method_id(credential, credential_schema, &revocation_state)
@@ -373,6 +396,7 @@ impl CredentialValidityManagerImpl {
             &revocation_method_id,
             &[credential.issuer_credential()?.common.id],
             revocation_state,
+            state_reason,
         )
         .await
     }
@@ -404,6 +428,7 @@ impl CredentialValidityManagerImpl {
         revocation_method_id: &RevocationMethodId,
         credential_ids: &[CredentialId],
         revocation_state: RevocationState,
+        state_reason: Option<&CredentialStateReason>,
     ) -> Result<(), Error> {
         let revocation_method = self
             .revocation_method_provider
@@ -422,7 +447,7 @@ impl CredentialValidityManagerImpl {
             .error_while("marking credential status")?;
 
         for credential_id in credential_ids {
-            self.update_credential_state(*credential_id, revocation_state)
+            self.update_credential_state(*credential_id, revocation_state, state_reason)
                 .await?;
         }
 
@@ -433,12 +458,14 @@ impl CredentialValidityManagerImpl {
         &self,
         credential_id: CredentialId,
         revocation_state: RevocationState,
+        state_reason: Option<&CredentialStateReason>,
     ) -> Result<(), Error> {
         self.credential_repository
             .update_credential(
                 credential_id,
                 UpdateCredentialRequest {
                     state: Some(revocation_state.into()),
+                    state_reason: state_reason.cloned(),
                     ..Default::default()
                 },
             )
@@ -850,6 +877,7 @@ impl CredentialValidityManager for CredentialValidityManagerImpl {
         &self,
         credential_id: &CredentialId,
         change_credential_state: ChangeCredentialState,
+        state_reason: Option<CredentialStateReason>,
     ) -> Result<(), Error> {
         let credential = self
             .credential_repository
@@ -894,8 +922,13 @@ impl CredentialValidityManager for CredentialValidityManagerImpl {
             return Ok(());
         }
 
-        self.apply_state_change(credential, credential_schema, change_credential_state)
-            .await
+        self.apply_state_change(
+            credential,
+            credential_schema,
+            change_credential_state,
+            state_reason.as_ref(),
+        )
+        .await
     }
 
     async fn check_holder_credential_validity(

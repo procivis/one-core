@@ -289,7 +289,8 @@ pub(crate) async fn suspend_credential(
     ),
     summary = "Update the state of a credential",
     description = indoc::formatdoc! {"
-        Updates state of a credential.
+        Updates state of a credential. Additional context related to the state change
+        can be provided via the optional `reason` field.
     "},
 )]
 pub(crate) async fn patch_credential_state(
@@ -303,21 +304,22 @@ pub(crate) async fn patch_credential_state(
     match authorized.permissions {
         Permissions::All => {}
         Permissions::Subset(subset) => match request {
-            PatchCredentialStateRequestRestDTO::Accepted
+            PatchCredentialStateRequestRestDTO::Accepted { .. }
                 if subset.contains(&Permission::CredentialReactivate) => {}
             PatchCredentialStateRequestRestDTO::Suspended { .. }
                 if subset.contains(&Permission::CredentialSuspend) => {}
-            PatchCredentialStateRequestRestDTO::Revoked
+            PatchCredentialStateRequestRestDTO::Revoked { .. }
                 if subset.contains(&Permission::CredentialRevoke) => {}
-            PatchCredentialStateRequestRestDTO::Expiring
+            PatchCredentialStateRequestRestDTO::Expiring { .. }
                 if subset.contains(&Permission::CredentialExpire) => {}
             _ => return EmptyOrErrorResponse::Error(ErrorResponse::Unauthorized),
         },
     }
+    let (change_credential_state, state_reason) = request.into_state_and_reason();
     let result = state
         .core
         .credential_service
-        .patch_credential_state(&id, request.into())
+        .patch_credential_state(&id, change_credential_state, state_reason)
         .await;
     EmptyOrErrorResponse::from_result(result, state, "patching credential state")
 }

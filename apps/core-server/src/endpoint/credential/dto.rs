@@ -1,11 +1,11 @@
 use one_core::model::credential::{
-    CredentialListIncludeEntityTypeEnum, CredentialProtocol, ExactCredentialFilterColumn,
-    SortableCredentialColumn,
+    CredentialListIncludeEntityTypeEnum, CredentialProtocol, CredentialStateReason,
+    ExactCredentialFilterColumn, SortableCredentialColumn,
 };
 use one_core::service::credential::dto::{
-    ChangeCredentialStateDTO, CreateCredentialRequestDTO, CredentialFilterParamsDTO,
-    CredentialListItemResponseDTO, CredentialRequestClaimDTO, CredentialRevocationCheckResponseDTO,
-    CredentialRole, CredentialSearchTypeDTO, CredentialStateEnum, CredentialTypeEnum,
+    CreateCredentialRequestDTO, CredentialFilterParamsDTO, CredentialListItemResponseDTO,
+    CredentialRequestClaimDTO, CredentialRevocationCheckResponseDTO, CredentialRole,
+    CredentialSearchTypeDTO, CredentialStateEnum, CredentialTypeEnum,
     DetailCredentialClaimResponseDTO, MdocMsoValidityResponseDTO, OfferedFormatDTO,
     OfferedFormatStateEnum, ShareCredentialResponseDTO, SuspendCredentialRequestDTO,
     TrustInformation, WalletInstanceAttestationDTO, WalletUnitAttestationDTO,
@@ -140,6 +140,9 @@ pub(crate) struct GetCredentialResponseRestDTO<TClaim> {
     #[schema(example = "2023-06-09T14:19:57.000Z")]
     pub expires_at: Option<OffsetDateTime>,
     pub state: CredentialStateRestEnum,
+    /// Reason given with the last state change.
+    #[schema(value_type = Option<Object>)]
+    pub state_reason: Option<CredentialStateReason>,
 
     #[serde(serialize_with = "front_time")]
     #[schema(example = "2023-06-09T14:19:57.000Z")]
@@ -620,23 +623,37 @@ pub(crate) struct SuspendCredentialRequestRestDTO {
     pub suspend_end_date: Option<OffsetDateTime>,
 }
 
-#[derive(Clone, Debug, Deserialize, ToSchema, Into)]
+#[derive(Clone, Debug, Deserialize, ToSchema)]
 #[serde(
     tag = "state",
     rename_all = "SCREAMING_SNAKE_CASE",
     deny_unknown_fields
 )]
-#[into(ChangeCredentialStateDTO)]
 pub enum PatchCredentialStateRequestRestDTO {
-    Accepted,
-    Revoked,
+    Accepted {
+        /// Reason for the state change: a flat object with string or number values.
+        #[schema(value_type = Option<Object>, nullable = false)]
+        reason: Option<CredentialStateReason>,
+    },
+    Revoked {
+        /// Reason for the state change: a flat object with string or number values.
+        #[schema(value_type = Option<Object>, nullable = false)]
+        reason: Option<CredentialStateReason>,
+    },
     #[serde(rename_all = "camelCase")]
     Suspended {
         #[serde(default, deserialize_with = "deserialize_timestamp")]
         #[schema(nullable = false, example = "2023-06-09T14:19:57.000Z")]
         suspend_end_date: Option<OffsetDateTime>,
+        /// Reason for the state change: a flat object with string or number values.
+        #[schema(value_type = Option<Object>, nullable = false)]
+        reason: Option<CredentialStateReason>,
     },
-    Expiring,
+    Expiring {
+        /// Reason for the state change: a flat object with string or number values.
+        #[schema(value_type = Option<Object>, nullable = false)]
+        reason: Option<CredentialStateReason>,
+    },
 }
 
 #[options_not_nullable]

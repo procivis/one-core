@@ -1,6 +1,7 @@
+use one_core::model::credential::CredentialStateReason;
 use one_core::service::common_dto::TrustInformationDetailResponseDTO;
 use one_core::service::credential::dto::{
-    CredentialDetailResponseDTO, DetailCredentialClaimValueResponseDTO,
+    ChangeCredentialStateDTO, CredentialDetailResponseDTO, DetailCredentialClaimValueResponseDTO,
     DetailCredentialSchemaResponseDTO,
 };
 use one_core::service::credential_schema::dto::CredentialSchemaListItemV2ResponseDTO;
@@ -9,10 +10,29 @@ use one_dto_mapper::{convert_inner, convert_inner_of_inner, try_convert_inner};
 use super::dto::{
     CredentialDetailClaimValueResponseRestDTO, CredentialDetailSchemaResponseRestDTO,
     CredentialListItemSchemaRestDTO, CredentialTrustInformationDetailResponseRestDTO,
-    GetCredentialResponseRestDTO,
+    GetCredentialResponseRestDTO, PatchCredentialStateRequestRestDTO,
 };
 use crate::dto::common::trust_detail::TrustInformationDetailResponseRestEnum;
 use crate::mapper::MapperError;
+
+impl PatchCredentialStateRequestRestDTO {
+    pub(super) fn into_state_and_reason(
+        self,
+    ) -> (ChangeCredentialStateDTO, Option<CredentialStateReason>) {
+        match self {
+            Self::Accepted { reason } => (ChangeCredentialStateDTO::Accepted, reason),
+            Self::Revoked { reason } => (ChangeCredentialStateDTO::Revoked, reason),
+            Self::Suspended {
+                suspend_end_date,
+                reason,
+            } => (
+                ChangeCredentialStateDTO::Suspended { suspend_end_date },
+                reason,
+            ),
+            Self::Expiring { reason } => (ChangeCredentialStateDTO::Expiring, reason),
+        }
+    }
+}
 
 impl<IN, OUT: From<IN>> TryFrom<CredentialDetailResponseDTO<IN>>
     for GetCredentialResponseRestDTO<OUT>
@@ -28,6 +48,7 @@ impl<IN, OUT: From<IN>> TryFrom<CredentialDetailResponseDTO<IN>>
             expires_at: value.expires_at,
             consumed_at: value.consumed_at,
             state: value.state.into(),
+            state_reason: value.state_reason,
             r#type: value.r#type.into(),
             remaining_batch_item_count: value.remaining_batch_item_count,
             format: value.format,

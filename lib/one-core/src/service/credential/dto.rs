@@ -12,7 +12,9 @@ use time::OffsetDateTime;
 
 use crate::model::blob::Blob;
 use crate::model::common::GetListResponse;
-use crate::model::credential::{CredentialProtocol, ExactCredentialFilterColumn};
+use crate::model::credential::{
+    CredentialProtocol, CredentialStateReason, ExactCredentialFilterColumn,
+};
 use crate::model::ecosystem::EcosystemOutcomes;
 use crate::model::history::TrustResolutionResult;
 use crate::proto::credential_validity_manager::dto::ChangeCredentialState;
@@ -61,6 +63,7 @@ pub struct CredentialDetailResponseDTO<T, P = CredentialProtocol> {
     pub expires_at: Option<OffsetDateTime>,
     pub consumed_at: Option<OffsetDateTime>,
     pub state: CredentialStateEnum,
+    pub state_reason: Option<CredentialStateReason>,
     pub r#type: CredentialTypeEnum,
     pub remaining_batch_item_count: Option<HashMap<CredentialFormat, u32>>,
     pub format: Option<CredentialFormat>,
@@ -116,6 +119,7 @@ impl<T> CredentialDetailResponseDTO<T, String> {
             expires_at: self.expires_at,
             consumed_at: self.consumed_at,
             state: self.state,
+            state_reason: self.state_reason,
             r#type: self.r#type,
             remaining_batch_item_count: self.remaining_batch_item_count,
             format: self.format,

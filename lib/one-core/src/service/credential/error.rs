@@ -17,6 +17,8 @@ pub enum CredentialServiceError {
     InvalidRole(CredentialRole),
     #[error("Invalid format selection")]
     InvalidFormatSelection,
+    #[error("Invalid state reason: only string and number values, at most 500 characters as JSON")]
+    InvalidStateReason,
 
     #[error("No issuer specified")]
     NoIssuer,
@@ -78,6 +80,7 @@ impl ErrorCodeMixin for CredentialServiceError {
             Self::InvalidType(_) => ErrorCode::BR_0442,
             Self::InvalidRole(_) => ErrorCode::BR_0197,
             Self::InvalidFormatSelection => ErrorCode::BR_0482,
+            Self::InvalidStateReason => ErrorCode::BR_0532,
             Self::MissingClaimSchema(_) | Self::MissingRequiredClaims(_) => ErrorCode::BR_0003,
             Self::MissingDid(_) => ErrorCode::BR_0024,
             Self::MissingCredentialSchema(_) => ErrorCode::BR_0006,

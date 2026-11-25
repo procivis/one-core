@@ -18,7 +18,8 @@ use super::mapper::{
 };
 use super::validator::{
     throw_if_credential_state_eq, validate_create_request,
-    validate_format_and_did_method_compatibility, validate_redirect_uri, validate_webhook_url,
+    validate_format_and_did_method_compatibility, validate_redirect_uri, validate_state_reason,
+    validate_webhook_url,
 };
 use crate::config::core_config::BlobStorageType;
 use crate::config::validator::protocol::validate_protocol_did_compatibility;
@@ -26,7 +27,8 @@ use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::model::certificate::CertificateRole;
 use crate::model::credential::{
     Credential, CredentialFilterValue, CredentialListIncludeEntityTypeEnum, CredentialRole,
-    CredentialStateEnum, CredentialType, SortableCredentialColumn, UpdateCredentialRequest,
+    CredentialStateEnum, CredentialStateReason, CredentialType, SortableCredentialColumn,
+    UpdateCredentialRequest,
 };
 use crate::model::did::KeyRole;
 use crate::model::identifier::{IdentifierState, IdentifierType};
@@ -535,7 +537,7 @@ impl CredentialService {
         credential_id: &CredentialId,
     ) -> Result<(), CredentialServiceError> {
         self.credential_validity_manager
-            .change_credential_state(credential_id, ChangeCredentialState::Accepted)
+            .change_credential_state(credential_id, ChangeCredentialState::Accepted, None)
             .await
             .error_while("reactivating credential")?;
         tracing::info!("Reactivated credential {credential_id}");
@@ -546,9 +548,13 @@ impl CredentialService {
         &self,
         credential_id: &CredentialId,
         change_credential_state: ChangeCredentialStateDTO,
+        state_reason: Option<CredentialStateReason>,
     ) -> Result<(), CredentialServiceError> {
+        if let Some(state_reason) = &state_reason {
+            validate_state_reason(state_reason)?;
+        }
         self.credential_validity_manager
-            .change_credential_state(credential_id, change_credential_state.into())
+            .change_credential_state(credential_id, change_credential_state.into(), state_reason)
             .await
             .error_while("patching credential state")?;
         tracing::info!("Patched credential state {credential_id} to {change_credential_state:?}");
@@ -566,6 +572,7 @@ impl CredentialService {
                 ChangeCredentialState::Suspended {
                     suspend_end_date: request.suspend_end_date,
                 },
+                None,
             )
             .await
             .error_while("suspending credential")?;
@@ -583,7 +590,7 @@ impl CredentialService {
         credential_id: &CredentialId,
     ) -> Result<(), CredentialServiceError> {
         self.credential_validity_manager
-            .change_credential_state(credential_id, ChangeCredentialState::Revoked)
+            .change_credential_state(credential_id, ChangeCredentialState::Revoked, None)
             .await
             .error_while("revoking credential")?;
         tracing::info!("Revoked credential {credential_id}");

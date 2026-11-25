@@ -337,7 +337,8 @@ pub(crate) fn error_code_to_http_status(code: ErrorCode) -> StatusCode {
         | ErrorCode::BR_0528
         | ErrorCode::BR_0529
         | ErrorCode::BR_0530
-        | ErrorCode::BR_0531 => StatusCode::BAD_REQUEST,
+        | ErrorCode::BR_0531
+        | ErrorCode::BR_0532 => StatusCode::BAD_REQUEST,
         ErrorCode::BR_0000
         | ErrorCode::BR_0038
         | ErrorCode::BR_0039

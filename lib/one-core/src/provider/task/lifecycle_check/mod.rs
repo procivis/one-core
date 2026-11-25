@@ -69,7 +69,11 @@ impl LifecycleCheckProvider {
         for credential in &credential_list.values {
             match self
                 .credential_validity_manager
-                .change_credential_state(&credential.common().id, ChangeCredentialState::Accepted)
+                .change_credential_state(
+                    &credential.common().id,
+                    ChangeCredentialState::Accepted,
+                    None,
+                )
                 .await
             {
                 Ok(()) => reactivated_ids.push(credential.common().id),
