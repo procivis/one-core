@@ -382,8 +382,7 @@ async fn test_create_proof_success() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "".to_string(),
-                key_reference: None,
-                storage_type: "".into(),
+                storage: None,
                 key_type: "".to_string(),
                 organisation: dummy_organisation(None).into(),
             }

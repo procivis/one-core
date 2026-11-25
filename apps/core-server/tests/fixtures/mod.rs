@@ -30,7 +30,7 @@ use one_core::model::did::{Did, DidType, RelatedKey};
 use one_core::model::history::HistoryAction;
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierState, IdentifierType};
 use one_core::model::interaction::{Interaction, InteractionType};
-use one_core::model::key::Key;
+use one_core::model::key::{Key, KeyStorage};
 use one_core::model::organisation::Organisation;
 use one_core::model::proof::{Proof, ProofRole, ProofStateEnum};
 use one_core::model::proof_schema::{ProofInputClaimSchema, ProofInputSchema, ProofSchema};
@@ -178,8 +178,10 @@ pub async fn create_key(
         last_modified: params.last_modified.unwrap_or(now),
         public_key: params.public_key.unwrap_or_default(),
         name: unwrap_or_random(params.name),
-        key_reference: params.key_reference,
-        storage_type: params.storage_type.unwrap_or_default().into(),
+        storage: Some(KeyStorage {
+            id: params.storage_type.unwrap_or("INTERNAL".to_string()).into(),
+            key_reference: params.key_reference,
+        }),
         key_type: params.key_type.unwrap_or_default(),
         organisation: organisation.to_owned().into(),
     };

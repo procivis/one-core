@@ -66,8 +66,7 @@ fn generic_key(name: &str, organisation_id: Uuid) -> Key {
         last_modified: now,
         public_key: vec![],
         name: name.to_owned(),
-        key_reference: None,
-        storage_type: "INTERNAL".into(),
+        storage: None,
         key_type: "EDDSA".to_string(),
         organisation: dummy_organisation(Some(organisation_id.into())).into(),
     }

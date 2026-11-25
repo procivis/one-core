@@ -26,7 +26,7 @@ use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
 use crate::model::history::{HistoryAction, HistoryEntityType, HistoryMetadata};
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
-use crate::model::key::Key;
+use crate::model::key::{Key, KeyStorage};
 use crate::model::organisation::{Organisation, OrganisationConfiguration};
 use crate::model::proof::{Proof, ProofRole, ProofStateEnum};
 use crate::model::proof_schema::{ProofInputClaimSchema, ProofInputSchema, ProofSchema};
@@ -535,8 +535,10 @@ async fn test_get_client_metadata_success() {
         last_modified: now,
         public_key: vec![],
         name: "verifier_key1".to_string(),
-        key_reference: None,
-        storage_type: "INTERNAL".into(),
+        storage: Some(KeyStorage {
+            id: "INTERNAL".into(),
+            key_reference: Some(b"reference".into()),
+        }),
         key_type: "EDDSA".to_string(),
         organisation: dummy_organisation(None).into(),
     };
@@ -709,7 +711,7 @@ async fn test_get_client_metadata_success() {
                     crv: "123".to_string(),
                     x: "456".to_string(),
                     y: None,
-                }),]
+                })]
             }),
             vp_formats_supported: VPFormatsSupported {
                 jwt_vc_json: Some(W3CJwtAlgs {

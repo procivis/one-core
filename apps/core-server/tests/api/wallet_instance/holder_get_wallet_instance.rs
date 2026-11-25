@@ -71,7 +71,7 @@ async fn test_get_wallet_unit_holder_details_successfully() {
     authentication_key["id"].assert_eq(&key.id);
     authentication_key["name"].assert_eq(&key.name);
     authentication_key["keyType"].assert_eq(&key.key_type);
-    authentication_key["storageType"].assert_eq(&key.storage_type.to_string());
+    authentication_key["storageType"].assert_eq(&key.storage_id().unwrap().to_string());
     assert!(authentication_key["createdDate"].is_string());
     assert!(authentication_key["lastModified"].is_string());
 }

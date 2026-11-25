@@ -233,8 +233,10 @@ async fn test_azure_vault_sign() {
             last_modified: crate::clock::now_utc(),
             public_key: vec![],
             name: "".to_string(),
-            key_reference: Some(key_reference.as_bytes().to_vec()),
-            storage_type: "".into(),
+            storage: Some(crate::model::key::KeyStorage {
+                id: "AZURE_VAULT".into(),
+                key_reference: Some(key_reference.as_bytes().to_vec()),
+            }),
             key_type: "".to_string(),
             organisation: dummy_organisation(None).into(),
         })

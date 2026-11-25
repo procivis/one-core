@@ -526,8 +526,7 @@ pub fn dummy_key() -> Key {
         last_modified: crate::clock::now_utc(),
         public_key: vec![],
         name: "dummy".into(),
-        key_reference: None,
-        storage_type: "foo".into(),
+        storage: None,
         key_type: "EDDSA".into(),
         organisation: dummy_organisation(None).into(),
     }

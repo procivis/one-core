@@ -156,6 +156,7 @@ async fn test_get_keys_filter_by_key_storage() {
         .create(
             &organisation,
             TestingKeyParams {
+                key_reference: Some(b"reference".to_vec()),
                 storage_type: Some("INTERNAL".to_string()),
                 ..Default::default()
             },
@@ -168,6 +169,7 @@ async fn test_get_keys_filter_by_key_storage() {
         .create(
             &organisation,
             TestingKeyParams {
+                key_reference: Some(b"reference".to_vec()),
                 storage_type: Some("SOMETHING_ELSE".to_string()),
                 ..Default::default()
             },
@@ -229,6 +231,7 @@ async fn test_get_keys_filter_by_is_remote() {
             &organisation,
             TestingKeyParams {
                 key_reference: Some(b"testKey2".to_vec()),
+                storage_type: Some("INTERNAL".into()),
                 ..Default::default()
             },
         )

@@ -269,6 +269,7 @@ mod test {
     use time::format_description::well_known::Iso8601;
 
     use super::*;
+    use crate::model::key::KeyStorage;
     use crate::provider::did_method::model::{DidDocument, DidVerificationMethod};
     use crate::provider::did_method::provider::MockDidMethodProvider;
     use crate::provider::did_method::tdw::verification::verify_did_log;
@@ -526,8 +527,10 @@ mod test {
             last_modified: crate::clock::now_utc(),
             public_key,
             name: "test-key".to_string(),
-            key_reference: None,
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some(b"reference".into()),
+            }),
             key_type: key_type.to_string(),
             organisation: dummy_organisation(None).into(),
         }

@@ -262,8 +262,9 @@ impl SignaturePrivateKeyHandle for AzureVaultKeyHandle {
     async fn sign(&self, message: &[u8]) -> Result<Vec<u8>, KeyHandleError> {
         let key_reference = self
             .key
-            .key_reference
+            .storage
             .as_ref()
+            .and_then(|storage| storage.key_reference.as_ref())
             .ok_or(KeyStorageError::MissingKeyReference)
             .error_while("getting key reference")?;
         let key_reference = str::from_utf8(key_reference)?;

@@ -143,8 +143,10 @@ async fn test_internal_sign_with_encryption() {
         last_modified: crate::clock::now_utc(),
         public_key: generated_key.public_key,
         name: "".to_string(),
-        key_reference: generated_key.key_reference,
-        storage_type: "".into(),
+        storage: Some(crate::model::key::KeyStorage {
+            id: "INTERNAL".into(),
+            key_reference: generated_key.key_reference,
+        }),
         key_type: "EDDSA".to_string(),
         organisation: dummy_organisation(None).into(),
     };

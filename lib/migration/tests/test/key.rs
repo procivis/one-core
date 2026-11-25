@@ -82,8 +82,7 @@ async fn test_db_schema_key() {
         .nullable(true);
     key.column("storage_type")
         .r#type(ColumnType::String(None))
-        .nullable(false)
-        .default(None);
+        .nullable(true);
     key.column("key_type")
         .r#type(ColumnType::String(None))
         .nullable(false)

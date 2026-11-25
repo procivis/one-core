@@ -5,7 +5,7 @@ use one_core::model::common::SortDirection;
 use one_core::model::did::{
     Did, DidFilterValue, DidListQuery, DidType, KeyRole, RelatedKey, SortableDidColumn,
 };
-use one_core::model::key::Key;
+use one_core::model::key::{Key, KeyStorage};
 use one_core::model::list_filter::{ListFilterCondition, StringMatch, StringMatchType};
 use one_core::model::list_query::{ListPagination, ListSorting};
 use one_core::model::organisation::Organisation;
@@ -69,8 +69,10 @@ async fn setup_empty(repositories: Repositories) -> TestSetup {
             last_modified: get_dummy_date(),
             public_key: vec![],
             name: "test_key".to_string(),
-            key_reference: Some("private".to_string().bytes().collect()),
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some("private".to_string().bytes().collect()),
+            }),
             key_type: "ED25519".to_string(),
             organisation: dummy_organisation(Some(organisation_id)).into(),
         },
@@ -503,8 +505,10 @@ async fn test_get_did_existing() {
             last_modified: get_dummy_date(),
             public_key: vec![],
             name: "test_key".to_string(),
-            key_reference: Some("private".to_string().bytes().collect()),
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some("private".to_string().bytes().collect()),
+            }),
             key_type: "ED25519".to_string(),
             organisation: dummy_organisation(None).into(),
         })

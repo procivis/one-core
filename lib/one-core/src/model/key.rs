@@ -25,9 +25,13 @@ pub struct Key {
     pub last_modified: OffsetDateTime,
     pub public_key: Vec<u8>,
     pub name: String,
-    pub key_reference: Option<Vec<u8>>,
-    pub storage_type: KeyStorageId,
+
+    /// directly corresponds to the `KeyAlgorithmType`
     pub key_type: String,
+
+    /// storage of private key (only for local keys)
+    pub storage: Option<KeyStorage>,
+
     /// Whether this key is wrapped by an identifier the core created
     /// automatically, rather than one explicitly created by the user.
     /// Derived from the related `identifier` row(s), not stored on `key`.
@@ -36,16 +40,27 @@ pub struct Key {
     pub organisation: Related<Organisation>,
 }
 
+#[derive(Debug, Clone)]
+#[cfg_attr(any(test, feature = "mock"), derive(PartialEq))]
+pub struct KeyStorage {
+    pub id: KeyStorageId,
+    /// reference specific for key storage
+    pub key_reference: Option<Vec<u8>>,
+}
+
 #[derive(Debug, Error)]
 pub enum KeyModelError {
     #[error("Unsupported key algorithm `{0}`")]
     UnsupportedKeyAlgorithmType(String),
+    #[error("Key is remote")]
+    RemoteKey,
 }
 
 impl ErrorCodeMixin for KeyModelError {
     fn error_code(&self) -> ErrorCode {
         match self {
             Self::UnsupportedKeyAlgorithmType(_) => ErrorCode::BR_0432,
+            Self::RemoteKey => ErrorCode::BR_0076,
         }
     }
 }
@@ -57,12 +72,23 @@ impl Key {
     }
 
     pub fn is_remote(&self) -> bool {
-        self.key_reference.is_none()
+        self.storage.is_none()
     }
 
+    /// fails for remote keys
+    pub fn storage_id(&self) -> Result<&KeyStorageId, NestedError> {
+        Ok(&self
+            .storage
+            .as_ref()
+            .ok_or(KeyModelError::RemoteKey)
+            .error_while("getting key storage")?
+            .id)
+    }
+
+    /// fails for remote keys
     pub fn handle(&self, storage_provider: &dyn KeyProvider) -> Result<KeyHandle, NestedError> {
         storage_provider
-            .get_key_storage(&self.storage_type)?
+            .get_key_storage(self.storage_id()?)?
             .key_handle(self)
             .error_while("getting key handle")
     }

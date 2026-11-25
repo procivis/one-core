@@ -14,6 +14,7 @@ use time::{Duration, OffsetDateTime};
 use super::CRLRevocation;
 use crate::model::certificate::{Certificate, CertificateState};
 use crate::model::identifier::Identifier;
+use crate::model::key::{Key, KeyStorage};
 use crate::model::revocation_list::{
     RevocationList, RevocationListEntityId, RevocationListEntityInfo, RevocationListEntry,
     RevocationListEntryList, RevocationListEntryState, RevocationListPurpose,
@@ -520,7 +521,16 @@ qzmSNPsC3TZzs4uCBIsS3LKDZHCktmj3La1PCGSS
         fingerprint: "fingerprint".to_string(),
         state: CertificateState::Active,
         roles: vec![],
-        key: Some(dummy_key().into()),
+        key: Some(
+            Key {
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
+                ..dummy_key()
+            }
+            .into(),
+        ),
     }
 }
 

@@ -19,6 +19,7 @@ async fn test_get_key_success() {
             TestingKeyParams {
                 public_key: Some(b"test_public_key".to_vec()),
                 key_reference: Some(b"test_key_reference".to_vec()),
+                storage_type: Some("INTERNAL".to_string()),
                 ..Default::default()
             },
         )

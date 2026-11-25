@@ -124,8 +124,9 @@ impl KeyStorage for SecureElementKeyProvider {
         nonce: Option<String>,
     ) -> Result<Vec<String>, KeyStorageError> {
         let key_reference = key
-            .key_reference
+            .storage
             .as_ref()
+            .and_then(|storage| storage.key_reference.as_ref())
             .ok_or(KeyStorageError::Failed(format!(
                 "Missing key reference for key {}",
                 key.id
@@ -142,8 +143,9 @@ impl KeyStorage for SecureElementKeyProvider {
         message: &[u8],
     ) -> Result<Vec<u8>, KeyStorageError> {
         let key_reference = key
-            .key_reference
+            .storage
             .as_ref()
+            .and_then(|storage| storage.key_reference.as_ref())
             .ok_or(KeyStorageError::Failed(format!(
                 "Missing key reference for key {}",
                 key.id
@@ -211,8 +213,9 @@ impl SignaturePrivateKeyHandle for SecureElementKeyHandle {
     async fn sign(&self, message: &[u8]) -> Result<Vec<u8>, KeyHandleError> {
         let key_reference = self
             .key
-            .key_reference
+            .storage
             .as_ref()
+            .and_then(|storage| storage.key_reference.as_ref())
             .ok_or(KeyStorageError::MissingKeyReference)
             .error_while("signing")?;
         Ok(self.native_storage.sign(key_reference, message).await?)

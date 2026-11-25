@@ -37,7 +37,7 @@ pub trait KeyProvider: Send + Sync {
         key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     ) -> Result<AuthenticationFn, NestedError> {
         let key_handle = self
-            .get_key_storage(&key.storage_type)
+            .get_key_storage(key.storage_id()?)
             .error_while("getting key storage for signature provider")?
             .key_handle(key)
             .error_while("getting key handle for signature provider")?;
@@ -57,7 +57,7 @@ pub trait KeyProvider: Send + Sync {
         key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     ) -> Result<AuthenticationFn, NestedError> {
         let key_storage = self
-            .get_key_storage(&key.storage_type)
+            .get_key_storage(key.storage_id()?)
             .error_while("getting key storage for attestation signature provider")?;
 
         Ok(Box::new(AttestationSignatureProvider {

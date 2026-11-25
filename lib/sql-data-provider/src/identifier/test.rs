@@ -11,7 +11,7 @@ use one_core::model::identifier::{
     IdentifierType, SortableIdentifierColumn,
 };
 use one_core::model::identifier_trust_information::{IdentifierTrustInformation, SchemaFormat};
-use one_core::model::key::Key;
+use one_core::model::key::{Key, KeyStorage};
 use one_core::model::list_filter::{ListFilterCondition, ListFilterValue};
 use one_core::model::list_query::{ListPagination, ListSorting};
 use one_core::model::organisation::Organisation;
@@ -190,8 +190,10 @@ async fn test_get_identifier_of_type_key_resolves_key_lazily() {
         last_modified: get_dummy_date(),
         public_key: vec![0, 1, 2, 3],
         name: format!("{key_id}-key"),
-        key_reference: Some(vec![4, 5, 6, 7]),
-        storage_type: "INTERNAL".into(),
+        storage: Some(KeyStorage {
+            id: "INTERNAL".into(),
+            key_reference: Some(vec![4, 5, 6, 7]),
+        }),
         key_type: "EDDSA".to_string(),
         organisation: setup.organisation.clone().into(),
     };
@@ -255,8 +257,10 @@ async fn test_get_newest_from_key_id() {
             last_modified: get_dummy_date(),
             public_key: vec![0, 1, 2, 3],
             name: format!("{key_id}-key"),
-            key_reference: Some(vec![4, 5, 6, 7]),
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some(vec![4, 5, 6, 7]),
+            }),
             key_type: "EDDSA".to_string(),
             organisation: setup.organisation.clone().into(),
         };

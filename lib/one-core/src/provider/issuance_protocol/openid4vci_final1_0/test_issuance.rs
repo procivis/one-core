@@ -26,7 +26,7 @@ use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatC
 use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
-use crate::model::key::Key;
+use crate::model::key::{Key, KeyStorage};
 use crate::proto::certificate_validator::MockCertificateValidator;
 use crate::proto::credential_schema::importer::MockCredentialSchemaImporter;
 use crate::proto::http_client::MockHttpClient;
@@ -74,8 +74,10 @@ async fn test_issuer_submit_succeeds() {
         last_modified: crate::clock::now_utc(),
         public_key: b"public_key".to_vec(),
         name: "key name".to_string(),
-        key_reference: Some(b"private_key".to_vec()),
-        storage_type: key_storage_type.into(),
+        storage: Some(KeyStorage {
+            id: key_storage_type.into(),
+            key_reference: Some(b"private_key".to_vec()),
+        }),
         key_type: key_type.to_string(),
         organisation: dummy_organisation(None).into(),
     };
@@ -795,8 +797,10 @@ fn dummy_key() -> Key {
         last_modified: crate::clock::now_utc(),
         public_key: b"public_key".to_vec(),
         name: "key name".to_string(),
-        key_reference: Some(b"private_key".to_vec()),
-        storage_type: "SOFTWARE".into(),
+        storage: Some(KeyStorage {
+            id: "SOFTWARE".into(),
+            key_reference: Some(b"private_key".to_vec()),
+        }),
         key_type: "EDDSA".to_string(),
         organisation: dummy_organisation(None).into(),
     }

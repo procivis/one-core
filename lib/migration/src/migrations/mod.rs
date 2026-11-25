@@ -84,3 +84,4 @@ pub mod m20261102_130000_key_public_key_hash;
 pub mod m20261102_140000_holder_interaction_data_v2;
 pub mod m20261117_120000_proof_transport_nullable;
 pub mod m20261123_120000_credential_state_reason;
+pub mod m20261125_012747_remote_key_storage;

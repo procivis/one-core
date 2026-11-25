@@ -16,7 +16,7 @@ use super::*;
 use crate::model::certificate::{Certificate, CertificateState};
 use crate::model::common::GetListResponse;
 use crate::model::identifier::Identifier;
-use crate::model::key::Key;
+use crate::model::key::{Key, KeyStorage};
 use crate::model::relation::RelatedVec;
 use crate::proto::jwt::Jwt;
 use crate::proto::xades::MockXAdESProto;
@@ -113,8 +113,10 @@ fn make_signing_mocks() -> (
 
     let key = Key {
         public_key: public_key.clone(),
-        key_reference: Some(vec![]),
-        storage_type: "INTERNAL".into(),
+        storage: Some(KeyStorage {
+            id: "INTERNAL".into(),
+            key_reference: Some(vec![]),
+        }),
         key_type: "ECDSA".into(),
         ..dummy_key()
     };

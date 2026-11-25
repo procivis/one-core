@@ -124,8 +124,9 @@ impl KeyStorage for InternalKeyProvider {
             .error_while("getting key algorithm")?;
 
         let key_reference = key
-            .key_reference
+            .storage
             .as_ref()
+            .and_then(|storage| storage.key_reference.as_ref())
             .ok_or(KeyStorageError::MissingKeyReference)?;
         let private_key = decrypt_data(key_reference, &self.encryption_key)?;
 

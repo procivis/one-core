@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use hex_literal::hex;
-use one_core::model::key::Key;
+use one_core::model::key::{Key, KeyStorage};
 use one_core::model::organisation::Organisation;
 use one_core::repository::key_repository::KeyRepository;
 use shared_types::KeyId;
@@ -31,8 +31,11 @@ impl KeysDB {
                 .public_key
                 .unwrap_or_else(|| Uuid::new_v4().as_bytes().to_vec()),
             name: unwrap_or_random(params.name),
-            key_reference: params.key_reference,
-            storage_type: params.storage_type.unwrap_or_default().into(),
+            // keys without a reference are remote
+            storage: params.key_reference.map(|key_reference| KeyStorage {
+                id: params.storage_type.unwrap_or("INTERNAL".to_string()).into(),
+                key_reference: Some(key_reference),
+            }),
             key_type: params.key_type.unwrap_or_default(),
             organisation: organisation.to_owned().into(),
         };

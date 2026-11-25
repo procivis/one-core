@@ -39,7 +39,7 @@ use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
 use crate::model::history::GetHistoryList;
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
-use crate::model::key::Key;
+use crate::model::key::{Key, KeyStorage};
 use crate::model::proof::{GetProofList, Proof, ProofClaim, ProofRole, ProofStateEnum};
 use crate::model::proof_schema::{ProofInputClaimSchema, ProofInputSchema, ProofSchema};
 use crate::proto::bluetooth_low_energy::ble_resource::BleWaiter;
@@ -254,8 +254,10 @@ fn construct_proof_with_state(proof_id: &ProofId, state: ProofStateEnum) -> Proo
         last_modified: get_dummy_date(),
         public_key: vec![],
         name: "key".to_string(),
-        key_reference: None,
-        storage_type: "INTERNAL".into(),
+        storage: Some(KeyStorage {
+            id: "INTERNAL".into(),
+            key_reference: Some(b"reference".into()),
+        }),
         key_type: "EDDSA".to_string(),
         organisation: dummy_organisation(None).into(),
     };
@@ -1096,8 +1098,10 @@ async fn test_create_proof_using_invalid_did_method() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },
@@ -1227,8 +1231,10 @@ async fn test_create_proof_using_identifier() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },
@@ -1473,8 +1479,10 @@ async fn test_create_proof_without_related_key() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },
@@ -1616,8 +1624,10 @@ async fn test_create_proof_with_related_key() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },
@@ -1764,8 +1774,10 @@ async fn test_create_proof_fail_duplicit_transaction_data() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },
@@ -1926,8 +1938,10 @@ async fn test_create_proof_fail_unsupported_wallet_storage_type() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },
@@ -2403,8 +2417,10 @@ async fn test_create_proof_failed_incompatible_verification_key_storage() {
                 last_modified: get_dummy_date(),
                 public_key: vec![],
                 name: "key".to_string(),
-                key_reference: None,
-                storage_type: "INTERNAL".into(),
+                storage: Some(KeyStorage {
+                    id: "INTERNAL".into(),
+                    key_reference: Some(b"reference".into()),
+                }),
                 key_type: "EDDSA".to_string(),
                 organisation: dummy_organisation(None).into(),
             },

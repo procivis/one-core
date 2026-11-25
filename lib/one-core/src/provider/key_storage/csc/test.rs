@@ -137,8 +137,10 @@ fn test_key(key_reference: Option<Vec<u8>>) -> Key {
         last_modified: now,
         public_key: parsed_certificate().public_key.public_key_as_raw(),
         name: "sign8-key".to_string(),
-        key_reference,
-        storage_type: "SIGN8".into(),
+        storage: Some(crate::model::key::KeyStorage {
+            id: "SIGN8".into(),
+            key_reference,
+        }),
         key_type: "ECDSA".to_string(),
         organisation: dummy_organisation(None).into(),
     }

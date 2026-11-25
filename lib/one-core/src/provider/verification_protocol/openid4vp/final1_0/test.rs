@@ -34,7 +34,7 @@ use crate::model::credential_schema_format::CredentialSchemaFormat;
 use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
-use crate::model::key::Key;
+use crate::model::key::{Key, KeyStorage};
 use crate::model::proof::{Proof, ProofRole, ProofStateEnum};
 use crate::model::proof_schema::{ProofInputClaimSchema, ProofInputSchema, ProofSchema};
 use crate::model::relation::OptionalRelatedExt;
@@ -179,8 +179,7 @@ fn test_key(key_type: &str) -> Key {
         last_modified: crate::clock::now_utc(),
         public_key: vec![],
         name: "test_key".to_string(),
-        key_reference: None,
-        storage_type: "INTERNAL".into(),
+        storage: None,
         key_type: key_type.to_string(),
         organisation: dummy_organisation(None).into(),
     }
@@ -543,8 +542,10 @@ async fn test_share_proof_direct_post_jwt_ecdsa() {
             last_modified: crate::clock::now_utc(),
             public_key: vec![],
             name: "key".to_string(),
-            key_reference: None,
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some(b"reference".into()),
+            }),
             key_type: "ECDSA".to_string(),
             organisation: dummy_organisation(None).into(),
         },
@@ -621,8 +622,10 @@ async fn test_share_proof_direct_post_jwt_eddsa() {
             last_modified: crate::clock::now_utc(),
             public_key: vec![],
             name: "key".to_string(),
-            key_reference: None,
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some(b"reference".into()),
+            }),
             key_type: "EDDSA".to_string(),
             organisation: dummy_organisation(None).into(),
         },

@@ -1,7 +1,7 @@
 use one_core::model::instance::{
     Instance, InstanceRole, InstanceStatus, UpdateInstanceRequest, WalletProviderType,
 };
-use one_core::model::key::Key;
+use one_core::model::key::{Key, KeyStorage};
 use one_core::model::organisation::Organisation;
 use one_core::repository::instance_repository::InstanceRepository;
 use shared_types::{InstanceId, ManagedInstanceId};
@@ -142,8 +142,10 @@ async fn setup_empty() -> TestSetup {
             last_modified: get_dummy_date(),
             public_key: vec![],
             name: "test_key".to_string(),
-            key_reference: Some("private".to_string().bytes().collect()),
-            storage_type: "INTERNAL".into(),
+            storage: Some(KeyStorage {
+                id: "INTERNAL".into(),
+                key_reference: Some("private".to_string().bytes().collect()),
+            }),
             key_type: "ED25519".to_string(),
             organisation: dummy_organisation(Some(organisation_id)).into(),
         },

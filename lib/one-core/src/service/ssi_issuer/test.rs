@@ -11,6 +11,7 @@ use crate::error::{ErrorCode, ErrorCodeMixin};
 use crate::model::credential_schema::CredentialSchema;
 use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData};
+use crate::model::key::KeyStorage;
 use crate::model::relation::Related;
 use crate::provider::issuance_protocol::MockIssuanceProtocol;
 use crate::provider::issuance_protocol::provider::MockIssuanceProtocolProvider;
@@ -82,7 +83,10 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success_with_did() {
 
     let mut did: Did = dummy_did();
     let mut key = dummy_key();
-    key.storage_type = "INTERNAL".into();
+    key.storage = Some(KeyStorage {
+        id: "INTERNAL".into(),
+        key_reference: None,
+    });
     did.keys = vec![RelatedKey {
         role: KeyRole::AssertionMethod,
         key,
@@ -165,7 +169,10 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success() {
 
     // Use a Key-type identifier (no DID) to trigger the fallback URL path
     let mut key = dummy_key();
-    key.storage_type = "INTERNAL".into();
+    key.storage = Some(KeyStorage {
+        id: "INTERNAL".into(),
+        key_reference: None,
+    });
     identifier.data = IdentifierData::Key(Related::from(key));
 
     let mut protocol_provider = MockIssuanceProtocolProvider::new();

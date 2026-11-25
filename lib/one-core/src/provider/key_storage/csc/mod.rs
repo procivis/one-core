@@ -276,8 +276,9 @@ impl KeyStorage for CscKeyProvider {
 
     fn key_handle(&self, key: &Key) -> Result<KeyHandle, KeyStorageError> {
         let key_reference = key
-            .key_reference
+            .storage
             .as_ref()
+            .and_then(|storage| storage.key_reference.as_ref())
             .ok_or(KeyStorageError::MissingKeyReference)?;
         let credential_id = String::from_utf8_lossy(key_reference);
         Ok(KeyHandle::SignatureOnly(

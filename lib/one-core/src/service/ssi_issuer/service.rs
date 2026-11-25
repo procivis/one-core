@@ -423,7 +423,7 @@ impl SSIIssuerService {
         let r#use = if self
             .config
             .key_storage
-            .get_type(&key.storage_type)
+            .get_type(key.storage_id()?)
             .error_while("getting key storage type")?
             != KeyStorageType::AzureVault
         {

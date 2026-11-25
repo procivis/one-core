@@ -29,6 +29,7 @@ async fn test_key_identifier_success() {
             &organisation,
             TestingKeyParams {
                 key_reference: Some(b"test_key".to_vec()),
+                storage_type: Some("INTERNAL".into()),
                 ..Default::default()
             },
         )
@@ -76,6 +77,7 @@ async fn test_deprecated_key_identifier_success() {
             &organisation,
             TestingKeyParams {
                 key_reference: Some(b"test_key".to_vec()),
+                storage_type: Some("INTERNAL".into()),
                 ..Default::default()
             },
         )

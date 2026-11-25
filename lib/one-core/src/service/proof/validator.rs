@@ -256,7 +256,7 @@ pub(super) async fn validate_verification_key_storage_compatibility(
 
     let storage_type = config
         .key_storage
-        .get_fields(&verifier_key.storage_type)
+        .get_fields(verifier_key.storage_id()?)
         .error_while("getting protocol config")?
         .r#type;
 

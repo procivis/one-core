@@ -19,6 +19,7 @@ use crate::service::key::dto::{
 use crate::service::key::error::KeyServiceError;
 use crate::service::key::mapper::from_create_request;
 use crate::service::key::validator::validate_generate_request;
+use crate::util::logging::quoted_opt_provider;
 use crate::validator::throw_if_org_id_not_matching_session;
 
 impl KeyService {
@@ -96,7 +97,7 @@ impl KeyService {
         tracing::info!(
             "Created key `{}` ({uuid}): storage provider `{}`, algorithm `{}`",
             key_entity.name,
-            key_entity.storage_type,
+            quoted_opt_provider(&key_entity.storage.map(|s| s.id)),
             key_entity.key_type
         );
         Ok(uuid)

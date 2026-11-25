@@ -212,8 +212,7 @@ async fn test_create_did_jwk_success() {
         last_modified: crate::clock::now_utc(),
         public_key: b"public".into(),
         name: "name".to_owned(),
-        key_reference: None,
-        storage_type: "test".into(),
+        storage: None,
         key_type: "ECDSA".to_owned(),
         organisation: dummy_organisation(None).into(),
     }];

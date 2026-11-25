@@ -87,7 +87,7 @@ impl OpenID4VCIFinal1_0 {
                                     .key;
                                 Ok::<_, IssuanceProtocolError>(
                                     match_key_security_level(
-                                        &key.storage_type,
+                                        key.storage_id()?,
                                         &accepted_levels,
                                         &*self.key_security_level_provider,
                                     )

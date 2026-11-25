@@ -35,10 +35,6 @@ impl MigrationTrait for Migration {
             }
         }
     }
-
-    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
-        Ok(())
-    }
 }
 
 async fn alter_trust_list_subscription_sqlite(manager: &SchemaManager<'_>) -> Result<(), DbErr> {

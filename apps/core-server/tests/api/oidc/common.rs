@@ -63,8 +63,10 @@ pub(super) async fn proof_jwt(use_kid: bool, nonce: Option<&str>) -> String {
         last_modified: params.last_modified.unwrap_or(one_core::clock::now_utc()),
         public_key: params.public_key.unwrap_or_default(),
         name: "test-key".to_string(),
-        key_reference: params.key_reference,
-        storage_type: params.storage_type.unwrap_or_default().into(),
+        storage: Some(one_core::model::key::KeyStorage {
+            id: params.storage_type.unwrap_or("INTERNAL".to_string()).into(),
+            key_reference: params.key_reference,
+        }),
         key_type: params.key_type.unwrap_or_default(),
         organisation: dummy_organisation(None).into(),
     };

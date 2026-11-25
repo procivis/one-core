@@ -570,8 +570,7 @@ mod tests {
                         last_modified: now,
                         public_key: vec![],
                         name: "".to_string(),
-                        key_reference: None,
-                        storage_type: "".into(),
+                        storage: None,
                         key_type: "EDDSA".to_string(),
                         organisation: dummy_organisation(None).into(),
                     }
@@ -1024,8 +1023,7 @@ mod tests {
             last_modified: now,
             public_key: vec![1, 2, 3],
             name: "TestKey".to_string(),
-            key_reference: None,
-            storage_type: "INTERNAL".into(),
+            storage: None,
             key_type: key_type.to_string(),
             organisation: dummy_organisation(None).into(),
         }

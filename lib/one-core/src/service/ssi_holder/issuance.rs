@@ -379,7 +379,7 @@ impl SSIHolderService {
                 configuration_to_accepted_key_storage_security(configuration)
         {
             match_key_security_level(
-                &holder_binding.key.storage_type,
+                holder_binding.key.storage_id()?,
                 &accepted_security_levels,
                 &*self.key_security_level_provider,
             )
