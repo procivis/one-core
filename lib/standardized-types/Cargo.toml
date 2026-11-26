@@ -13,7 +13,6 @@ ct-codecs.workspace      = true
 indexmap.workspace       = true
 one-dto-mapper.workspace = true
 proc-macros.workspace    = true
-quick-xml.workspace      = true
 secrecy.workspace        = true
 serde                    = { workspace = true, features = ["derive"] }
 serde_json.workspace     = true
@@ -30,6 +29,7 @@ uuid.workspace           = true
 utoipa = ["dep:utoipa", "utoipa/indexmap", "utoipa/url"]
 
 [dev-dependencies]
+quick-xml.workspace        = true
 rstest.workspace           = true
 serde_urlencoded.workspace = true
 similar-asserts.workspace  = true
