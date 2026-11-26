@@ -2,7 +2,7 @@ use std::assert_matches;
 use std::sync::{Arc, Mutex};
 
 use ct_codecs::Decoder;
-use one_crypto::signer::ecdsa::ECDSASigner;
+use one_crypto::signer::p256::P256Signer;
 use secrecy::ExposeSecret;
 use serde_json::json;
 use shared_types::{CertificateId, IdentifierId, OrganisationId, TrustListPublicationId};
@@ -107,7 +107,7 @@ fn make_signing_mocks() -> (
     Certificate,
     Vec<u8>,
 ) {
-    let (private_key, public_key) = ECDSASigner::generate_key_pair().unwrap();
+    let (private_key, public_key) = P256Signer::generate_key_pair().unwrap();
     let private_bytes: Vec<u8> = private_key.expose_secret().to_vec();
     let pem = generate_self_signed_pem();
 
@@ -139,7 +139,7 @@ fn make_signing_mocks() -> (
             mock.expect_sign().returning(move |msg| {
                 use one_crypto::Signer as _;
                 let secret: secrecy::SecretSlice<u8> = sk.clone().into();
-                Ok(ECDSASigner.sign(msg, &pk, &secret).unwrap())
+                Ok(P256Signer.sign(msg, &pk, &secret).unwrap())
             });
             mock.expect_jose_alg().returning(|| Ok("ES256".to_string()));
             Ok(Box::new(mock))
@@ -409,7 +409,7 @@ fn test_parse_and_verify_sprind_lote() {
     let (_, cert) = x509_parser::parse_x509_certificate(&cert_der).unwrap();
     let public_key_bytes = cert.public_key().subject_public_key.as_ref();
 
-    ECDSASigner {}
+    P256Signer
         .verify(
             decomposed.unverified_jwt.as_bytes(),
             &decomposed.signature,

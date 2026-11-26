@@ -15,7 +15,9 @@ use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, MultiMessageSignatureKeyHandle,
     MultiMessageSignaturePrivateKeyHandle, MultiMessageSignaturePublicKeyHandle,
 };
-use crate::provider::key_algorithm::model::{GeneratedKey, KeyAlgorithmCapabilities};
+use crate::provider::key_algorithm::model::{
+    GeneratedKey, KeyAlgorithmCapabilities, SupportedAlgorithm,
+};
 use crate::provider::key_algorithm::{KeyAlgorithm, parse_multibase_with_tag};
 
 #[derive(Provider)]
@@ -119,7 +121,11 @@ impl KeyAlgorithm for BBS {
         self.reconstruct_key(&raw_pubkey, None, None)
     }
 
-    fn parse_der(&self, _public_key_der: &[u8]) -> Result<KeyHandle, KeyAlgorithmError> {
+    fn parse_der(
+        &self,
+        _public_key_der: &[u8],
+        _algorithm: SupportedAlgorithm,
+    ) -> Result<KeyHandle, KeyAlgorithmError> {
         Err(KeyAlgorithmError::NotSupported(
             "raw BBS keys not supported".to_string(),
         ))

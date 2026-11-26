@@ -23,7 +23,7 @@ use crate::proto::certificate_validator::{
 use crate::proto::csc::model::SignHashesRequest;
 use crate::proto::csc::{CscClient, CscClientImpl};
 use crate::proto::http_client::HttpClient;
-use crate::provider::key_algorithm::ecdsa::EcdsaPublicKeyHandle;
+use crate::provider::key_algorithm::ecdsa::P256PublicKeyHandle;
 use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
 };
@@ -287,7 +287,7 @@ impl KeyStorage for CscKeyProvider {
                     credential_id: credential_id.to_string(),
                     provider: self.clone(),
                 }),
-                public: Arc::new(EcdsaPublicKeyHandle::new(key.public_key.clone(), None)),
+                public: Arc::new(P256PublicKeyHandle::new(key.public_key.clone(), None)),
             },
         ))
     }

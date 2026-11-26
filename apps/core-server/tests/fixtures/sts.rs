@@ -7,7 +7,7 @@ use one_core::proto::jwt::{Jwt, JwtPublicKeyInfo};
 use one_core::provider::key_algorithm::KeyAlgorithm;
 use one_core::provider::key_algorithm::eddsa::Eddsa;
 use one_crypto::Signer;
-use one_crypto::signer::eddsa::EDDSASigner;
+use one_crypto::signer::ed25519::Ed25519Signer;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -70,7 +70,7 @@ pub async fn setup_sts_with_payload<T: Serialize>(payload: JWTPayload<T>) -> Sts
     );
 
     let mut tokenized = token.tokenize(None).await.unwrap();
-    let signature = EDDSASigner {}
+    let signature = Ed25519Signer
         .sign(tokenized.as_bytes(), &key.public, &key.private)
         .unwrap();
     tokenized.push('.');

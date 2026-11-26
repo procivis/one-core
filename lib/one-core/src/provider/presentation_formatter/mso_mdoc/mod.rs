@@ -5,7 +5,6 @@ use async_trait::async_trait;
 use ciborium::cbor;
 use coset::{
     CborSerializable, HeaderBuilder, ProtectedHeader, RegisteredLabelWithPrivate, SignatureContext,
-    iana,
 };
 use serde::Deserialize;
 use serde_with::{DurationSeconds, serde_as};
@@ -445,12 +444,15 @@ async fn try_verify_device_signed(
 }
 
 fn extract_algorithm_from_header(cose_sign1: &coset::CoseSign1) -> Option<KeyAlgorithmType> {
-    let alg = &cose_sign1.protected.header.alg;
+    use coset::iana::Algorithm;
 
-    if let Some(RegisteredLabelWithPrivate::Assigned(algorithm)) = alg {
+    if let Some(RegisteredLabelWithPrivate::Assigned(algorithm)) = &cose_sign1.protected.header.alg
+    {
         match algorithm {
-            iana::Algorithm::ES256 => Some(KeyAlgorithmType::Ecdsa),
-            iana::Algorithm::EdDSA => Some(KeyAlgorithmType::Eddsa),
+            Algorithm::ES256 | Algorithm::ESP256 | Algorithm::ES384 | Algorithm::ESP384 => {
+                Some(KeyAlgorithmType::Ecdsa)
+            }
+            Algorithm::EdDSA | Algorithm::Ed25519 => Some(KeyAlgorithmType::Eddsa),
             _ => None,
         }
     } else {

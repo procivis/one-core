@@ -16,7 +16,7 @@ use one_core::provider::key_algorithm::KeyAlgorithm;
 use one_core::provider::key_algorithm::eddsa::Eddsa;
 use one_core::provider::task::certificate_check::dto::CertificateCheckResultDTO;
 use one_crypto::Signer;
-use one_crypto::signer::eddsa::{EDDSASigner, KeyPair};
+use one_crypto::signer::ed25519::{Ed25519Signer, KeyPair};
 use serde_json::json;
 use shared_types::CredentialId;
 use similar_asserts::assert_eq;
@@ -1893,7 +1893,7 @@ async fn test_run_task_certificate_check_with_update() {
 #[tokio::test]
 async fn test_run_task_holder_check_credential_status_with_params_none_existing_organisation() {
     // GIVEN
-    let key_pair = EDDSASigner::generate_key_pair();
+    let key_pair = Ed25519Signer::generate_key_pair();
     let issuer_did = format!(
         "did:key:{}",
         Eddsa
@@ -2090,7 +2090,7 @@ fn sign_jwt_helper(jwt_header_json: &str, payload_json: &str, key_pair: &KeyPair
         string_to_b64url_string(payload_json).unwrap(),
     );
 
-    let signature = EDDSASigner {}
+    let signature = Ed25519Signer
         .sign(token.as_bytes(), &key_pair.public, &key_pair.private)
         .unwrap();
     let signature_encoded = bin_to_b64url_string(&signature).unwrap();

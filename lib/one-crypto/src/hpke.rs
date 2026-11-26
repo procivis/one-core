@@ -19,7 +19,7 @@ use standardized_types::jwk::{PublicJwk, PublicJwkEc};
 
 use crate::encryption::EncryptionError;
 use crate::jwe::PrivateKeyAgreementHandle;
-use crate::signer::ecdsa::ECDSASigner;
+use crate::signer::p256::P256Signer;
 use crate::utilities::HybridArrayExt;
 
 const VERSION_LABEL: &[u8] = b"HPKE-v1";
@@ -87,7 +87,7 @@ async fn decap(
     let ephemeral_jwk = p256_public_jwk(encapsulated_key)?;
 
     // SerializePublicKey(pkR)
-    let recipient_public_key = ECDSASigner::parse_public_key(recipient_public_key, false)
+    let recipient_public_key = P256Signer::parse_public_key(recipient_public_key, false)
         .map_err(|e| EncryptionError::Crypto(format!("HPKE: invalid recipient key: {e}")))?;
 
     // dh = DH(skR, pkE)
@@ -186,7 +186,7 @@ fn labeled_expand(
 }
 
 fn p256_public_jwk(sec1: &[u8]) -> Result<PublicJwk, EncryptionError> {
-    let (x, y) = ECDSASigner::get_public_key_coordinates(sec1)
+    let (x, y) = P256Signer::get_public_key_coordinates(sec1)
         .map_err(|e| EncryptionError::Crypto(format!("HPKE: invalid encapsulated key: {e}")))?;
     let encode = |coordinate: Vec<u8>| {
         Base64UrlSafeNoPadding::encode_to_string(coordinate)
@@ -244,7 +244,7 @@ mod test {
             &self,
             remote_jwk: &PublicJwk,
         ) -> Result<SecretSlice<u8>, EncryptionError> {
-            ECDSASigner::shared_secret_p256(&self.0, remote_jwk)
+            P256Signer::shared_secret_p256(&self.0, remote_jwk)
         }
     }
 
@@ -285,7 +285,7 @@ mod test {
 
     #[tokio::test]
     async fn test_open_compressed_recipient_key() {
-        let compressed = ECDSASigner::parse_public_key(&vector::PK_RM, true).unwrap();
+        let compressed = P256Signer::parse_public_key(&vector::PK_RM, true).unwrap();
         assert_eq!(compressed.len(), 33);
 
         let plaintext = open_p256_sha256_aes128gcm(
@@ -363,7 +363,7 @@ mod test {
 
     #[tokio::test]
     async fn test_open_rejects_compressed_encapsulated_key() {
-        let compressed = ECDSASigner::parse_public_key(&vector::ENC, true).unwrap();
+        let compressed = P256Signer::parse_public_key(&vector::ENC, true).unwrap();
 
         let result = open_p256_sha256_aes128gcm(
             &recipient(),

@@ -23,6 +23,7 @@ use crate::proto::certificate_validator::{MockCertificateValidator, ParsedCertif
 use crate::proto::http_client::reqwest_client::ReqwestClient;
 use crate::provider::key_algorithm::KeyAlgorithm;
 use crate::provider::key_algorithm::ecdsa::Ecdsa;
+use crate::provider::key_algorithm::model::SupportedAlgorithm;
 use crate::provider::key_storage::KeyStorage;
 use crate::provider::key_storage::error::KeyStorageError;
 use crate::service::certificate::dto::CertificateX509AttributesDTO;
@@ -68,7 +69,10 @@ fn parsed_certificate() -> ParsedCertificate {
     let (_, pem) = parse_x509_pem(CERTIFICATE_PEM.as_bytes()).unwrap();
     let cert = pem.parse_x509().unwrap();
     let public_key = Ecdsa
-        .parse_der(cert.tbs_certificate.subject_pki.raw)
+        .parse_der(
+            cert.tbs_certificate.subject_pki.raw,
+            SupportedAlgorithm::P256,
+        )
         .unwrap();
     let now = OffsetDateTime::now_utc();
     ParsedCertificate {

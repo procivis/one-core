@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use coset::CoseKey;
-use one_crypto::signer::ecdsa::ECDSASigner;
+use one_crypto::signer::p256::P256Signer;
 use one_crypto::{Signer, SignerError};
 use proc_macros::Provider;
 use serde::Deserialize;
@@ -12,7 +12,7 @@ use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::model::key::Key;
 use crate::provider::key_algorithm::ecdsa::{
-    ecdsa_public_key_as_cose, ecdsa_public_key_as_jwk, ecdsa_public_key_as_multibase,
+    p256_public_key_as_cose, p256_public_key_as_jwk, p256_public_key_as_multibase,
 };
 use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
@@ -184,11 +184,11 @@ struct SecureElementKeyHandle {
 
 impl SignaturePublicKeyHandle for SecureElementKeyHandle {
     fn as_jwk(&self) -> Result<PublicJwk, KeyHandleError> {
-        ecdsa_public_key_as_jwk(&self.key.public_key, None)
+        p256_public_key_as_jwk(&self.key.public_key, None)
     }
 
     fn as_multibase(&self) -> Result<String, KeyHandleError> {
-        ecdsa_public_key_as_multibase(&self.key.public_key)
+        p256_public_key_as_multibase(&self.key.public_key)
     }
 
     fn as_raw(&self) -> Vec<u8> {
@@ -196,15 +196,15 @@ impl SignaturePublicKeyHandle for SecureElementKeyHandle {
     }
 
     fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), KeyHandleError> {
-        Ok(ECDSASigner.verify(message, signature, &self.key.public_key)?)
+        Ok(P256Signer.verify(message, signature, &self.key.public_key)?)
     }
 
     fn as_cose(&self) -> Result<CoseKey, KeyHandleError> {
-        ecdsa_public_key_as_cose(&self.key.public_key)
+        p256_public_key_as_cose(&self.key.public_key)
     }
 
     fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(ECDSASigner::public_key_to_der(&self.key.public_key)?)
+        Ok(P256Signer::public_key_to_der(&self.key.public_key)?)
     }
 }
 

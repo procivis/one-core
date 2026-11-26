@@ -12,7 +12,7 @@ use one_core::provider::key_algorithm::KeyAlgorithm;
 use one_core::provider::key_algorithm::eddsa::Eddsa;
 use one_core::service::test_utilities::dummy_organisation;
 use one_crypto::Signer;
-use one_crypto::signer::eddsa::{EDDSASigner, KeyPair};
+use one_crypto::signer::ed25519::{Ed25519Signer, KeyPair};
 use serde_json::{Value, json};
 use shared_types::{CredentialFormat, CredentialId, DidId, IdentifierId, SerializedCredential};
 use similar_asserts::assert_eq;
@@ -315,7 +315,7 @@ async fn setup_bitstring_status_list_success(
     schema_formats: Option<Vec<(CredentialFormat, String)>>,
 ) -> (TestContext, Credential, Did, String) {
     let key_alg = Eddsa;
-    let key_pair = EDDSASigner::generate_key_pair();
+    let key_pair = Ed25519Signer::generate_key_pair();
     let issuer_did = format!(
         "did:key:{}",
         key_alg
@@ -483,7 +483,7 @@ fn sign_jwt_helper(jwt_header_json: &Value, payload_json: &Value, key_pair: &Key
         string_to_b64url_string(&payload_json.to_string()).unwrap(),
     );
 
-    let signature = EDDSASigner {}
+    let signature = Ed25519Signer
         .sign(token.as_bytes(), &key_pair.public, &key_pair.private)
         .unwrap();
     let signature_encoded = bin_to_b64url_string(&signature).unwrap();
@@ -2010,7 +2010,7 @@ async fn test_revoke_check_batch_parent_stays_accepted_when_item_expires_but_ref
 
     // an irrevocable credential (no `credentialStatus`) so the status check succeeds
     // without needing a configured revocation method
-    let key_pair = EDDSASigner::generate_key_pair();
+    let key_pair = Ed25519Signer::generate_key_pair();
     let header_json = json!({
       "alg": "EDDSA",
       "typ": "JWT"
@@ -2250,7 +2250,7 @@ async fn test_revoke_check_batch_parent_expires_when_refresh_token_expired_even_
 
     // an irrevocable, not individually expired credential (no `credentialStatus`) so the status
     // check succeeds without needing a configured revocation method
-    let key_pair = EDDSASigner::generate_key_pair();
+    let key_pair = Ed25519Signer::generate_key_pair();
     let header_json = json!({
       "alg": "EDDSA",
       "typ": "JWT"
@@ -2381,7 +2381,7 @@ async fn test_revoke_check_batch_parent_expires_when_own_expires_at_passed() {
 
     // an irrevocable, not individually expired credential (no `credentialStatus`) so the status
     // check succeeds without needing a configured revocation method
-    let key_pair = EDDSASigner::generate_key_pair();
+    let key_pair = Ed25519Signer::generate_key_pair();
     let header_json = json!({
       "alg": "EDDSA",
       "typ": "JWT"

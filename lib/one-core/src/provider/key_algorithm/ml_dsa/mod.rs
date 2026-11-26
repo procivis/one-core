@@ -19,7 +19,9 @@ use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
     SignaturePublicKeyHandle,
 };
-use crate::provider::key_algorithm::model::{GeneratedKey, KeyAlgorithmCapabilities};
+use crate::provider::key_algorithm::model::{
+    GeneratedKey, KeyAlgorithmCapabilities, SupportedAlgorithm,
+};
 
 #[derive(Provider)]
 pub struct MlDsa;
@@ -134,7 +136,11 @@ impl KeyAlgorithm for MlDsa {
         ))
     }
 
-    fn parse_der(&self, _public_key_der: &[u8]) -> Result<KeyHandle, KeyAlgorithmError> {
+    fn parse_der(
+        &self,
+        _public_key_der: &[u8],
+        _algorithm: SupportedAlgorithm,
+    ) -> Result<KeyHandle, KeyAlgorithmError> {
         Err(KeyAlgorithmError::NotSupported(
             "parse DER not supported for ML-DSA".to_string(),
         ))

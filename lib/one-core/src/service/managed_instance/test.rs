@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use mockall::predicate::eq;
 use one_crypto::Signer;
-use one_crypto::signer::ecdsa::ECDSASigner;
+use one_crypto::signer::p256::P256Signer;
 use secrecy::SecretSlice;
 use serde_json::json;
 use shared_types::{
@@ -563,7 +563,7 @@ async fn provider_get_wallet_unit_session_org_mismatch() {
 }
 
 async fn create_proof() -> (String, KeyHandle) {
-    let (holder_private, holder_public) = ECDSASigner::generate_key_pair().unwrap();
+    let (holder_private, holder_public) = P256Signer::generate_key_pair().unwrap();
     let holder_key_handle = Ecdsa
         .reconstruct_key(&holder_public, Some(holder_private.clone()), None)
         .unwrap();
@@ -617,7 +617,7 @@ struct FakeEcdsaSigner {
 #[async_trait]
 impl SignatureProvider for FakeEcdsaSigner {
     async fn sign(&self, message: &[u8]) -> Result<Vec<u8>, KeyAlgorithmError> {
-        Ok(ECDSASigner.sign(message, &self.public_key, &self.private_key)?)
+        Ok(P256Signer.sign(message, &self.public_key, &self.private_key)?)
     }
 
     fn get_key_id(&self) -> Option<String> {
@@ -665,7 +665,7 @@ async fn make_user_id_token(
     sub: Option<&str>,
     nonce: Option<&str>,
 ) -> (String, standardized_types::jwk::PublicJwk) {
-    let (private, public) = ECDSASigner::generate_key_pair().unwrap();
+    let (private, public) = P256Signer::generate_key_pair().unwrap();
     let key_handle = Ecdsa
         .reconstruct_key(&public, Some(private.clone()), None)
         .unwrap();

@@ -2,15 +2,14 @@ use std::fmt::{Display, Formatter};
 
 use coset::CoseKey;
 use error::KeyAlgorithmError;
-use model::GeneratedKey;
+use key::KeyHandle;
+use model::{GeneratedKey, KeyAlgorithmCapabilities, SupportedAlgorithm};
 use proc_macros::provider_mock;
 use secrecy::SecretSlice;
 use standardized_types::jwk::{JwkUse, PrivateJwk, PublicJwk};
 
 use crate::config::core_config::KeyAlgorithmType;
 use crate::provider::Provider;
-use crate::provider::key_algorithm::key::KeyHandle;
-use crate::provider::key_algorithm::model::KeyAlgorithmCapabilities;
 
 pub mod bbs;
 mod decorators;
@@ -50,7 +49,11 @@ pub trait KeyAlgorithm: Provider + Send + Sync {
     /// parse public keys coming from an external source
     fn parse_jwk(&self, key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError>;
     fn parse_multibase(&self, multibase: &str) -> Result<KeyHandle, KeyAlgorithmError>;
-    fn parse_der(&self, public_key_der: &[u8]) -> Result<KeyHandle, KeyAlgorithmError>;
+    fn parse_der(
+        &self,
+        public_key_der: &[u8],
+        algorithm: SupportedAlgorithm,
+    ) -> Result<KeyHandle, KeyAlgorithmError>;
     fn parse_cose(&self, cose_key: &CoseKey) -> Result<KeyHandle, KeyAlgorithmError>;
 
     fn parse_private_jwk(&self, jwk: PrivateJwk) -> Result<GeneratedKey, KeyAlgorithmError>;

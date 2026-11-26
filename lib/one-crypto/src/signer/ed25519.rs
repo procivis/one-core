@@ -9,7 +9,7 @@ use crate::jwe::decode_b64;
 use crate::utilities::get_rng;
 use crate::{Signer, SignerError};
 
-pub struct EDDSASigner;
+pub struct Ed25519Signer;
 
 #[derive(Clone)]
 pub struct KeyPair {
@@ -17,7 +17,7 @@ pub struct KeyPair {
     pub private: SecretSlice<u8>,
 }
 
-impl EDDSASigner {
+impl Ed25519Signer {
     pub fn check_public_key(public_key: &[u8]) -> Result<Vec<u8>, SignerError> {
         let key = PublicKey::from_slice(public_key)
             .map_err(|e| SignerError::CouldNotExtractPublicKey(e.to_string()))?;
@@ -189,7 +189,7 @@ impl EDDSASigner {
     }
 }
 
-impl Signer for EDDSASigner {
+impl Signer for Ed25519Signer {
     fn sign(
         &self,
         input: &[u8],

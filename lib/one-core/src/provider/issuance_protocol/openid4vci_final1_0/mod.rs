@@ -121,7 +121,7 @@ use crate::provider::credential_formatter::provider::CredentialFormatterProvider
 use crate::provider::did_method::provider::DidMethodProvider;
 use crate::provider::ecosystem::model::ProtocolArtifact;
 use crate::provider::issuance_protocol::openid4vci_final1_0::model::TransactionCode;
-use crate::provider::key_algorithm::ecdsa::ecdsa_public_key_as_jwk;
+use crate::provider::key_algorithm::ecdsa::p256_public_key_as_jwk;
 use crate::provider::key_algorithm::key::KeyHandle;
 use crate::provider::key_algorithm::model::Features as KeyAlgorithmFeatures;
 use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
@@ -1278,7 +1278,7 @@ impl OpenID4VCIFinal1_0 {
                 ))?;
         // A freshly generated key does not have a use attached to it, so jwk created with explicit use
         let jwk =
-            ecdsa_public_key_as_jwk(&key_agreement.public().as_raw(), Some(JwkUse::Encryption))
+            p256_public_key_as_jwk(&key_agreement.public().as_raw(), Some(JwkUse::Encryption))
                 .error_while("Generating JWK")?;
         body.credential_response_encryption = Some(ResponseEncryption {
             jwk,

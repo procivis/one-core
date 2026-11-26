@@ -3,7 +3,7 @@ use std::sync::Arc;
 use coset::iana::EnumI64;
 use coset::{CoseKey, CoseKeyBuilder, iana};
 use one_crypto::Signer;
-use one_crypto::signer::eddsa::EDDSASigner;
+use one_crypto::signer::ed25519::Ed25519Signer;
 use proc_macros::Provider;
 use shared_types::{KeyId, KeyStorageId};
 use standardized_types::jwk::{PrivateJwk, PublicJwk};
@@ -13,7 +13,7 @@ use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::model::key::Key;
 use crate::provider::key_algorithm::eddsa::{
-    eddsa_public_key_as_jwk, eddsa_public_key_as_multibase,
+    ed25519_public_key_as_jwk, ed25519_public_key_as_multibase,
 };
 use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
@@ -123,11 +123,11 @@ struct RemoteSecureElementKeyHandle {
 
 impl SignaturePublicKeyHandle for RemoteSecureElementKeyHandle {
     fn as_jwk(&self) -> Result<PublicJwk, KeyHandleError> {
-        eddsa_public_key_as_jwk(&self.key.public_key, None)
+        ed25519_public_key_as_jwk(&self.key.public_key, None)
     }
 
     fn as_multibase(&self) -> Result<String, KeyHandleError> {
-        eddsa_public_key_as_multibase(&self.key.public_key)
+        ed25519_public_key_as_multibase(&self.key.public_key)
     }
 
     fn as_raw(&self) -> Vec<u8> {
@@ -135,11 +135,11 @@ impl SignaturePublicKeyHandle for RemoteSecureElementKeyHandle {
     }
 
     fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), KeyHandleError> {
-        Ok(EDDSASigner.verify(message, signature, &self.key.public_key)?)
+        Ok(Ed25519Signer.verify(message, signature, &self.key.public_key)?)
     }
 
     fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(EDDSASigner::public_key_to_der(&self.key.public_key)?)
+        Ok(Ed25519Signer::public_key_to_der(&self.key.public_key)?)
     }
 
     fn as_cose(&self) -> Result<CoseKey, KeyHandleError> {

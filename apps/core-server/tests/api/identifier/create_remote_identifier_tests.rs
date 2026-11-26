@@ -353,3 +353,43 @@ async fn test_remote_certificate_identifier_can_be_added_to_trust_list_entry() {
     assert_eq!(stored.identifier.id(), remote_id);
     assert_eq!(stored.trust_list_publication.id(), publication_id);
 }
+
+#[tokio::test]
+async fn test_create_remote_certificate_identifier_p384() {
+    let (context, organisation) = TestContext::new_with_organisation(None).await;
+
+    const PEM_SELF_SIGNED_P384: &str = r#"-----BEGIN CERTIFICATE-----
+MIIBkTCCARagAwIBAgIIEjRWeJCrze8wCgYIKoZIzj0EAwMwDzENMAsGA1UEAwwE
+dGVzdDAeFw0wMDAxMDEwMDAwMDBaFw0zODAxMDEwMDAwMDBaMA8xDTALBgNVBAMM
+BHRlc3QwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAARJgBBQSaOSgC7Dw0gJxvfgUV2Z
+atAlFUX6/xkElwAwzB7/RAtjY57SDxib6qDJYS5SmfRn/5fnkpZTvDwV6TNpEDwA
+Bp000VXwXlhmAygMMRKEWWdbxz1Ucp+g1n0BzDijPzA9MAwGA1UdEwEB/wQCMAAw
+DgYDVR0PAQH/BAQDAgeAMB0GA1UdDgQWBBRFUDThMlXc5PMJmvvfrFxe77f42TAK
+BggqhkjOPQQDAwNpADBmAjEA+H/Cx4QYB2O9XVCMvE7WbgM1nJ2nDGE+BEbbrEWO
+S6cW5dSBPfXv4idSeqTau7oVAjEAkArGUIVm8HquKlx0o4eqmIcYp1VLP1py1+2A
+iZHH2lyiD3gYUySuXUfhzc49YnnI
+-----END CERTIFICATE-----"#;
+
+    let resp = context
+        .api
+        .identifiers
+        .create_remote(json!({
+            "name": "p384-cert",
+            "certificates": [{ "chain": PEM_SELF_SIGNED_P384 }],
+            "organisationId": organisation.id,
+        }))
+        .await;
+
+    assert_eq!(resp.status(), 201);
+    let identifier_id: IdentifierId = resp.json_value().await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let detail = context.api.identifiers.get(&identifier_id).await;
+    assert_eq!(detail.status(), 200);
+    let body = detail.json_value().await;
+    assert_eq!(body["type"].as_str().unwrap(), "CERTIFICATE");
+    assert!(body["isRemote"].as_bool().unwrap());
+}

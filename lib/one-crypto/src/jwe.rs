@@ -557,8 +557,8 @@ mod test {
 
     use super::*;
     use crate::jwe::EncryptionAlgorithm::{A128CBCHS256, A128GCM, A256GCM};
-    use crate::signer::ecdsa::ECDSASigner;
-    use crate::signer::eddsa::EDDSASigner;
+    use crate::signer::ed25519::Ed25519Signer;
+    use crate::signer::p256::P256Signer;
 
     const PRIVATE_JWK_EC: &str = r#"{"kty":"EC","crv":"P-256","x":"KRJIXU-pyEcHURRRQ54jTh9PTTmBYog57rQD1uCsvwo","y":"d31DZcRSqaxAUGBt70HB7uCZdufA6uKdL6BvAzUhbJU","d":"81vofgUlDnb6OUF-WPhH8p1T_mo_F2H9XZvaTvtEZHk"}"#;
     const PRIVATE_JWK_ED25519: &str = r#"{"kty":"OKP","crv":"Ed25519","x":"0yErlKcMCx5DG6zmgoUnnFvLBEQuuYWQSYILwV2O9TM","d":"IM92LwWowNDr7OHXEYwuZ1uVm71ihELJda3i50doJ53TISuUpwwLHkMbrOaChSecW8sERC65hZBJggvBXY71Mw"}"#;
@@ -581,7 +581,7 @@ mod test {
                 &self,
                 remote_jwk: &PublicJwk,
             ) -> Result<SecretSlice<u8>, EncryptionError> {
-                ECDSASigner::shared_secret_p256(&self.0, remote_jwk)
+                P256Signer::shared_secret_p256(&self.0, remote_jwk)
             }
         }
 
@@ -607,7 +607,7 @@ mod test {
                 &self,
                 remote_jwk: &PublicJwk,
             ) -> Result<SecretSlice<u8>, EncryptionError> {
-                EDDSASigner::shared_secret_x25519_jwk(&self.0, remote_jwk)
+                Ed25519Signer::shared_secret_x25519_jwk(&self.0, remote_jwk)
             }
         }
 

@@ -18,7 +18,7 @@ pub mod ecdsa {
     use one_core::provider::credential_formatter::model::SignatureProvider;
     use one_core::provider::key_algorithm::error::KeyAlgorithmError;
     use one_crypto::Signer;
-    use one_crypto::signer::ecdsa::ECDSASigner;
+    use one_crypto::signer::p256::P256Signer;
     use rcgen::{Error, PKCS_ECDSA_P256_SHA256, PublicKeyData, SignatureAlgorithm, SigningKey};
     use secrecy::SecretSlice;
 
@@ -35,7 +35,7 @@ pub mod ecdsa {
         ]
     });
     static PUB_KEY_UNCOMPRESSED: LazyLock<Vec<u8>> =
-        LazyLock::new(|| ECDSASigner::parse_public_key(&PUB_KEY_COMPRESSED, false).unwrap());
+        LazyLock::new(|| P256Signer::parse_public_key(&PUB_KEY_COMPRESSED, false).unwrap());
 
     #[derive(Clone, Copy, Debug)]
     pub struct Key;
@@ -62,7 +62,7 @@ pub mod ecdsa {
 
     impl Key {
         fn sign(msg: &[u8]) -> Vec<u8> {
-            let mut signature = ECDSASigner {}
+            let mut signature = P256Signer
                 .sign(
                     msg,
                     &PUB_KEY_COMPRESSED,
@@ -82,7 +82,7 @@ pub mod ecdsa {
 
         /// Returns a raw r||s ECDSA P256 signature suitable for JWT ES256 (IEEE P1363 format).
         pub fn sign_jwt(msg: &[u8]) -> Vec<u8> {
-            ECDSASigner {}
+            P256Signer
                 .sign(
                     msg,
                     &PUB_KEY_COMPRESSED,
@@ -127,7 +127,7 @@ pub mod eddsa {
     use one_core::provider::credential_formatter::model::SignatureProvider;
     use one_core::provider::key_algorithm::error::KeyAlgorithmError;
     use one_crypto::Signer;
-    use one_crypto::signer::eddsa::EDDSASigner;
+    use one_crypto::signer::ed25519::Ed25519Signer;
     use rcgen::{Error, PKCS_ED25519, PublicKeyData, SignatureAlgorithm, SigningKey};
     use secrecy::SecretSlice;
 
@@ -172,7 +172,7 @@ pub mod eddsa {
 
     impl Key {
         fn sign(msg: &[u8]) -> Vec<u8> {
-            EDDSASigner {}
+            Ed25519Signer
                 .sign(msg, &PUB_KEY, &SecretSlice::from(PRIV_KEY.to_owned()))
                 .unwrap()
         }

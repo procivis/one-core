@@ -6,7 +6,7 @@ use std::sync::Arc;
 use asn1_rs::{Integer, SequenceOf, ToDer};
 use ct_codecs::Encoder;
 use one_crypto::Signer;
-use one_crypto::signer::ecdsa::ECDSASigner;
+use one_crypto::signer::p256::P256Signer;
 use serde::{Deserialize, Serialize};
 use similar_asserts::assert_eq;
 use standardized_types::etsi_119_602::xml::LoTEPayload;
@@ -22,6 +22,7 @@ use crate::provider::key_algorithm::ecdsa::Ecdsa;
 use crate::provider::key_algorithm::key::{
     KeyHandle, MockSignaturePublicKeyHandle, SignatureKeyHandle,
 };
+use crate::provider::key_algorithm::model::SupportedAlgorithm;
 use crate::service::certificate::dto::CertificateX509AttributesDTO;
 
 // P-256 key pair (same as apps/core-server/tests/fixtures/certificate.rs)
@@ -42,7 +43,7 @@ impl rcgen::PublicKeyData for TestKey {
         // uncompressed SEC1 point
         static PUB_KEY_UNCOMPRESSED: std::sync::LazyLock<Vec<u8>> =
             std::sync::LazyLock::new(|| {
-                ECDSASigner::parse_public_key(PUB_KEY_COMPRESSED, false).unwrap()
+                P256Signer::parse_public_key(PUB_KEY_COMPRESSED, false).unwrap()
             });
         &PUB_KEY_UNCOMPRESSED
     }
@@ -54,7 +55,7 @@ impl rcgen::PublicKeyData for TestKey {
 
 impl rcgen::SigningKey for TestKey {
     fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, rcgen::Error> {
-        let mut signature = ECDSASigner
+        let mut signature = P256Signer
             .sign(msg, PUB_KEY_COMPRESSED, &PRIV_KEY.to_vec().into())
             .map_err(|_| rcgen::Error::RemoteKeyError)?;
 
@@ -86,7 +87,7 @@ fn make_xades_test_fixtures() -> TestFixtures {
     let mut mock_signer = MockSignatureProvider::new();
     mock_signer.expect_sign().returning(|msg| {
         let secret: secrecy::SecretSlice<u8> = PRIV_KEY.to_vec().into();
-        Ok(ECDSASigner.sign(msg, PUB_KEY_COMPRESSED, &secret).unwrap())
+        Ok(P256Signer.sign(msg, PUB_KEY_COMPRESSED, &secret).unwrap())
     });
     mock_signer
         .expect_jose_alg()
@@ -100,7 +101,10 @@ fn make_xades_test_fixtures() -> TestFixtures {
     let ecdsa = Ecdsa;
     let (_, parsed_cert) = x509_parser::parse_x509_certificate(&cert_der).unwrap();
     let key_handle = ecdsa
-        .parse_der(parsed_cert.tbs_certificate.subject_pki.raw)
+        .parse_der(
+            parsed_cert.tbs_certificate.subject_pki.raw,
+            SupportedAlgorithm::P256,
+        )
         .unwrap();
 
     let mut cert_validator = MockCertificateValidator::new();

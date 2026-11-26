@@ -8,7 +8,7 @@ use one_core::provider::key_algorithm::KeyAlgorithm;
 use one_core::provider::key_algorithm::eddsa::Eddsa;
 use one_core::provider::key_algorithm::model::GeneratedKey;
 use one_crypto::Signer;
-use one_crypto::signer::eddsa::EDDSASigner;
+use one_crypto::signer::ed25519::Ed25519Signer;
 use serde_json::json;
 use similar_asserts::assert_eq;
 use standardized_types::jwk::PublicJwk;
@@ -378,7 +378,7 @@ async fn test_sts_authentication_invalid_token(key: GeneratedKey, jwk: PublicJwk
 
     let context = TestContext::new(Some(config)).await;
     let mut tokenized = jwt.tokenize(None).await.unwrap();
-    let signature = EDDSASigner {}
+    let signature = Ed25519Signer
         .sign(tokenized.as_bytes(), &key.public, &key.private)
         .unwrap();
     tokenized.push('.');

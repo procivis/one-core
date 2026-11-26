@@ -13,9 +13,10 @@ use crate::jwe::decode_b64;
 use crate::utilities::get_rng;
 use crate::{Signer, SignerError};
 
-pub struct ECDSASigner;
+/// Implementation of the NIST P-256 (a.k.a. secp256r1, prime256v1)
+pub struct P256Signer;
 
-impl ECDSASigner {
+impl P256Signer {
     fn from_bytes(public_key: &[u8]) -> Result<VerifyingKey, SignerError> {
         VerifyingKey::from_sec1_bytes(public_key).map_err(|err| {
             SignerError::CouldNotExtractPublicKey(format!(
@@ -147,7 +148,7 @@ impl ECDSASigner {
     }
 
     pub fn public_key_coordinates(public_key: &[u8]) -> Result<(Vec<u8>, Vec<u8>), SignerError> {
-        let verifying_key = ECDSASigner::from_bytes(public_key)?;
+        let verifying_key = P256Signer::from_bytes(public_key)?;
         let point = verifying_key.to_sec1_point(false);
         let x = point.x().ok_or(SignerError::CouldNotExtractPublicKey(
             "Missing X coordinate".to_string(),
@@ -189,7 +190,7 @@ impl ECDSASigner {
     }
 }
 
-impl Signer for ECDSASigner {
+impl Signer for P256Signer {
     fn sign(
         &self,
         input: &[u8],

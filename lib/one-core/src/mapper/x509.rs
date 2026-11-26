@@ -1,7 +1,7 @@
 use asn1_rs::Oid;
 use ct_codecs::{Base64, Base64UrlSafeNoPadding, Decoder, Encoder};
 use futures::executor::block_on;
-use one_crypto::signer::ecdsa::ECDSASigner;
+use one_crypto::signer::p256::P256Signer;
 use standardized_types::x509::KeyIdentifier;
 use tokio::task::block_in_place;
 use x509_parser::certificate::X509Certificate;
@@ -219,7 +219,7 @@ impl SigningKeyAdapter {
 
         // public key in uncompressed form
         let public_key = if algorithm == &rcgen::PKCS_ECDSA_P256_SHA256 {
-            ECDSASigner::parse_public_key(&key.public_key, false)?
+            P256Signer::parse_public_key(&key.public_key, false)?
         } else {
             key.public_key.to_owned()
         };

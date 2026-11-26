@@ -2,7 +2,7 @@ use anyhow::Context;
 use hkdf::Hkdf;
 use one_crypto::Hasher;
 use one_crypto::hasher::sha256::SHA256;
-use one_crypto::signer::eddsa::EDDSASigner;
+use one_crypto::signer::ed25519::Ed25519Signer;
 use secrecy::{ExposeSecret, ExposeSecretMut, SecretSlice};
 
 // Ephemeral x25519 key pair, discarded after the symmetric keys are derived
@@ -14,8 +14,8 @@ pub(crate) struct KeyAgreementKey {
 
 impl KeyAgreementKey {
     pub(crate) fn generate() -> anyhow::Result<Self> {
-        let key = EDDSASigner::generate_key_pair();
-        let public_key = EDDSASigner::public_key_into_x25519(&key.public)?
+        let key = Ed25519Signer::generate_key_pair();
+        let public_key = Ed25519Signer::public_key_into_x25519(&key.public)?
             .try_into()
             .map_err(|_| anyhow::anyhow!("Failed to convert public key"))?;
         Ok(Self {
@@ -33,7 +33,7 @@ impl KeyAgreementKey {
         their_public_key: [u8; 32],
         nonce: [u8; 12],
     ) -> anyhow::Result<(SecretSlice<u8>, SecretSlice<u8>)> {
-        let z_ab = EDDSASigner::shared_secret_x25519_bytes(&self.private_key, &their_public_key)?;
+        let z_ab = Ed25519Signer::shared_secret_x25519_bytes(&self.private_key, &their_public_key)?;
 
         // See https://github.com/openid/openid4vp_ble/issues/47#issuecomment-1991006348
         let salt = SHA256.hash(&nonce).context("Failed to generate salt")?;

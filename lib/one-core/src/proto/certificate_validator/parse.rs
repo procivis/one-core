@@ -1,7 +1,7 @@
+use asn1_rs::{Oid, oid};
 use one_crypto::Hasher;
 use one_crypto::hasher::sha256::SHA256;
 use time::Duration;
-use x509_parser::oid_registry::{OID_EC_P256, OID_KEY_TYPE_EC_PUBLIC_KEY, OID_SIG_ED25519};
 use x509_parser::pem::Pem;
 use x509_parser::prelude::{ASN1Time, X509Certificate};
 
@@ -12,10 +12,10 @@ use super::{
     CertContext, CertSelection, CertificatePurpose, CertificateValidationOptions,
     CertificateValidator, CertificateValidatorImpl, Error, ParsedCertificate, x509_extension,
 };
-use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::{authority_key_identifier, subject_key_identifier};
 use crate::provider::key_algorithm::key::KeyHandle;
+use crate::provider::key_algorithm::model::SupportedAlgorithm;
 use crate::service::certificate::dto::CertificateX509AttributesDTO;
 
 #[async_trait::async_trait]
@@ -177,14 +177,14 @@ impl CertificateValidatorImpl {
     }
 
     fn extract_public_key(&self, certificate: &X509Certificate) -> Result<KeyHandle, Error> {
-        let alg_type = get_public_key_type(certificate)?;
+        let algorithm = get_public_key_type(certificate)?;
 
         let key_algorithm = self
             .key_algorithm_provider
-            .key_algorithm_from_type(alg_type)?;
+            .key_algorithm_from_type(algorithm.into())?;
 
         let key_handle = key_algorithm
-            .parse_der(certificate.subject_pki.raw)
+            .parse_der(certificate.subject_pki.raw, algorithm)
             .error_while("parsing certificate public key")?;
 
         Ok(key_handle)
@@ -293,11 +293,18 @@ pub(crate) fn parse_chain_to_x509_attributes(
     parse_x509_attributes(&x509_cert, &pem.contents)
 }
 
-fn get_public_key_type(certificate: &X509Certificate) -> Result<KeyAlgorithmType, Error> {
-    Ok(match &certificate.subject_pki.algorithm.algorithm {
-        alg if alg == &OID_SIG_ED25519 => KeyAlgorithmType::Eddsa,
+fn get_public_key_type(certificate: &X509Certificate) -> Result<SupportedAlgorithm, Error> {
+    use x509_parser::oid_registry;
+    const OID_BRAINPOOL_P256_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.7);
+    const OID_BRAINPOOL_P320_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.9);
+    const OID_BRAINPOOL_P384_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.11);
+    const OID_BRAINPOOL_P512_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.13);
 
-        alg if alg == &OID_KEY_TYPE_EC_PUBLIC_KEY => {
+    Ok(match &certificate.subject_pki.algorithm.algorithm {
+        alg if alg == &oid_registry::OID_SIG_ED25519 => SupportedAlgorithm::Ed25519,
+        alg if alg == &oid_registry::OID_SIG_ED448 => SupportedAlgorithm::Ed448,
+
+        alg if alg == &oid_registry::OID_KEY_TYPE_EC_PUBLIC_KEY => {
             let curve_oid = certificate
                 .subject_pki
                 .algorithm
@@ -308,13 +315,22 @@ fn get_public_key_type(certificate: &X509Certificate) -> Result<KeyAlgorithmType
                     "EC algorithm missing curve information".to_string(),
                 ))?;
 
-            if curve_oid != OID_EC_P256 {
-                return Err(Error::UnsupportedAlgorithm(format!(
-                    "EC algorithm with unsupported curve. oid: {curve_oid}"
-                )));
-            }
+            match curve_oid {
+                crv if crv == oid_registry::OID_EC_P256 => SupportedAlgorithm::P256,
+                crv if crv == oid_registry::OID_NIST_EC_P384 => SupportedAlgorithm::P384,
+                crv if crv == oid_registry::OID_NIST_EC_P521 => SupportedAlgorithm::P521,
 
-            KeyAlgorithmType::Ecdsa
+                crv if crv == OID_BRAINPOOL_P256_R1 => SupportedAlgorithm::BrainpoolP256r1,
+                crv if crv == OID_BRAINPOOL_P320_R1 => SupportedAlgorithm::BrainpoolP320r1,
+                crv if crv == OID_BRAINPOOL_P384_R1 => SupportedAlgorithm::BrainpoolP384r1,
+                crv if crv == OID_BRAINPOOL_P512_R1 => SupportedAlgorithm::BrainpoolP512r1,
+
+                _ => {
+                    return Err(Error::UnsupportedAlgorithm(format!(
+                        "EC algorithm with unsupported curve. oid: {curve_oid}"
+                    )));
+                }
+            }
         }
         other => {
             return Err(Error::UnsupportedAlgorithm(format!(

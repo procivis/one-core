@@ -28,6 +28,7 @@ use crate::provider::key_algorithm::ecdsa::Ecdsa;
 use crate::provider::key_algorithm::key::{
     KeyHandle, MockSignaturePublicKeyHandle, SignatureKeyHandle,
 };
+use crate::provider::key_algorithm::model::SupportedAlgorithm;
 use crate::provider::key_algorithm::provider::MockKeyAlgorithmProvider;
 use crate::provider::remote_entity_storage::in_memory::InMemoryStorage;
 use crate::provider::trust_list_subscriber::TrustListSubscriber;
@@ -382,7 +383,10 @@ fn setup_subscriber_xml(reference: &Url) -> EtsiLoteSubscriber {
         ct_codecs::Base64::decode_to_vec("MIIBMTCB2KADAgECAhQSJe8xsm3dMnAInnpRGvwiotSp6jAKBggqhkjOPQQDAjAYMRYwFAYDVQQDDA1YQWRFUyBUZXN0IENBMCAXDTc1MDEwMTAwMDAwMFoYDzQwOTYwMTAxMDAwMDAwWjAYMRYwFAYDVQQDDA1YQWRFUyBUZXN0IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcd/LTtCQnat2XnDElumvgQAM5ZcnUMVTkPig458C1yeJpCY9SCKvzQjZcIWqfb8o+p1YfQ/EzMII/xbe4/GVQDAKBggqhkjOPQQDAgNIADBFAiEA34ISXnPYu5LRBb0itF0Nlmm4imiZ5YUKZahKnnmmAMQCIBWBr/GnmGAj5aqM+V6HGzhpwlz6d5ocJqb5GY+WhnHb", None).unwrap();
     let (_, parsed) = x509_parser::parse_x509_certificate(&signing_cert_der).unwrap();
     let key_handle = ecdsa
-        .parse_der(parsed.tbs_certificate.subject_pki.raw)
+        .parse_der(
+            parsed.tbs_certificate.subject_pki.raw,
+            SupportedAlgorithm::P256,
+        )
         .unwrap();
 
     let mut cert_validator = MockCertificateValidator::new();

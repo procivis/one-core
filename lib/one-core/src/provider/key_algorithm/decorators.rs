@@ -5,13 +5,13 @@ use coset::CoseKey;
 use secrecy::SecretSlice;
 use standardized_types::jwk::{JwkUse, PrivateJwk, PublicJwk};
 
+use super::KeyAlgorithm;
+use super::error::KeyAlgorithmError;
+use super::key::KeyHandle;
+use super::model::{GeneratedKey, KeyAlgorithmCapabilities, SupportedAlgorithm};
 use crate::config::core_config::KeyAlgorithmType;
 use crate::provider::Provider;
 use crate::provider::disabled_provider::DisabledProvider;
-use crate::provider::key_algorithm::KeyAlgorithm;
-use crate::provider::key_algorithm::error::KeyAlgorithmError;
-use crate::provider::key_algorithm::key::KeyHandle;
-use crate::provider::key_algorithm::model::{GeneratedKey, KeyAlgorithmCapabilities};
 use crate::provider::provider_directory::WithDisabledDecorator;
 
 impl WithDisabledDecorator for dyn KeyAlgorithm {
@@ -67,7 +67,11 @@ impl<T: Provider + KeyAlgorithm + Display + ?Sized> KeyAlgorithm for DisabledPro
         self.disabled_error()
     }
 
-    fn parse_der(&self, _public_key_der: &[u8]) -> Result<KeyHandle, KeyAlgorithmError> {
+    fn parse_der(
+        &self,
+        _public_key_der: &[u8],
+        _algorithm: SupportedAlgorithm,
+    ) -> Result<KeyHandle, KeyAlgorithmError> {
         self.disabled_error()
     }
 
