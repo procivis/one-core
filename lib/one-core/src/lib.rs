@@ -335,7 +335,6 @@ impl OneCore {
         let verifier_provider_client = Arc::new(HTTPVerifierProviderClient::new(client.clone()));
         let wallet_unit_proto = Arc::new(HolderWalletUnitProtoImpl::new(
             key_provider.clone(),
-            key_algorithm_provider.clone(),
             wallet_provider_client.clone(),
             revocation_method_provider.clone(),
             certificate_validator.clone(),
@@ -351,7 +350,6 @@ impl OneCore {
             core_base_url.clone(),
             &mut config,
             key_provider.clone(),
-            key_algorithm_provider.clone(),
             revocation_method_provider.clone(),
             data_provider.get_revocation_list_repository(),
             session_provider.clone(),
@@ -396,7 +394,6 @@ impl OneCore {
         let trust_list_publisher_provider = trust_list_publisher_provider_from_config(
             &mut config,
             key_provider.clone(),
-            key_algorithm_provider.clone(),
             xades_proto.clone(),
             data_provider.get_trust_list_publication_repository(),
             data_provider.get_trust_entry_repository(),
@@ -637,7 +634,6 @@ impl OneCore {
             &config,
             data_provider.get_remote_entity_cache_repository(),
             key_provider.clone(),
-            key_algorithm_provider.clone(),
             data_provider.get_tx_manager(),
         )?;
 
@@ -867,7 +863,7 @@ impl OneCore {
                 data_provider.get_managed_instance_repository(),
                 data_provider.get_history_repository(),
                 data_provider.get_tx_manager(),
-                key_algorithm_provider.clone(),
+                key_algorithm_provider,
                 revocation_method_provider,
                 signer_provider.clone(),
                 certificate_validator,
@@ -916,7 +912,6 @@ impl OneCore {
                 data_provider.get_history_repository(),
                 data_provider.get_key_repository(),
                 key_provider,
-                key_algorithm_provider,
                 wallet_provider_client,
                 verifier_provider_client,
                 wallet_unit_proto,

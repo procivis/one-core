@@ -460,11 +460,9 @@ impl ProofService {
             )
             .map_err(|_| ProofServiceError::InvalidMdlParameters)?;
 
-            let auth_fn = self.key_provider.get_signature_provider(
-                &verifier_key,
-                None,
-                self.key_algorithm_provider.clone(),
-            )?;
+            let auth_fn = self
+                .key_provider
+                .get_signature_provider(&verifier_key, None)?;
 
             let verifier = verifier_certificate.map(|certificate| IsoMdlVerifier {
                 certificate,

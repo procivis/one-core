@@ -19,9 +19,7 @@ use super::ble::holder::{MdocBleHolderInteractionData, MdocBleHolderInteractionS
 use super::common::{DeviceRequest, DocRequest, ItemsRequest, SkDevice, SkReader, to_cbor};
 use super::verifier::{IsoMdlVerifier, prepare_reader_auth};
 use super::{BleMode, IsoMdl, MdocDcApiHolderInteractionData};
-use crate::config::core_config::{
-    CoreConfig, Fields, KeyAlgorithmType, TransportType, VerificationEngagement,
-};
+use crate::config::core_config::{CoreConfig, Fields, TransportType, VerificationEngagement};
 use crate::mapper::credential_schema_claim::backfill_default_translations;
 use crate::mapper::{decode_cbor_base64url, encode_cbor_base64url};
 use crate::model::certificate::Certificate;
@@ -398,7 +396,7 @@ async fn test_presentation_submit_dc_api() {
     key_provider
         .expect_get_signature_provider()
         .once()
-        .returning(|_, _, _| Ok(Box::<MockSignatureProvider>::default()));
+        .returning(|_, _| Ok(Box::<MockSignatureProvider>::default()));
 
     let mut presentation_formatter = MockPresentationFormatter::new();
     presentation_formatter
@@ -1026,8 +1024,8 @@ async fn test_prepare_reader_auth() {
 
     let mut signature_provider = MockSignatureProvider::new();
     signature_provider
-        .expect_get_key_algorithm()
-        .returning(|| Ok(KeyAlgorithmType::Ecdsa));
+        .expect_cose_alg()
+        .returning(|| Ok(coset::iana::Algorithm::ES256));
     signature_provider
         .expect_sign()
         .return_once(|_| Ok(vec![0x0, 0x1]));

@@ -60,16 +60,6 @@ impl PublicJwk {
         }
     }
 
-    pub fn set_use(&mut self, r#use: JwkUse) {
-        match self {
-            Self::Ec(val) => val.r#use = Some(r#use),
-            Self::Rsa(val) => val.r#use = Some(r#use),
-            Self::Okp(val) => val.r#use = Some(r#use),
-            Self::Oct(val) => val.r#use = Some(r#use),
-            Self::Akp(val) => val.r#use = Some(r#use),
-        }
-    }
-
     pub fn kid(&self) -> Option<&str> {
         match self {
             Self::Ec(val) => val.kid.as_deref(),

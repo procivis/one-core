@@ -288,7 +288,6 @@ fn serialize_base_proof_value(
 #[cfg(test)]
 // tests use examples from test vectors: https://www.w3.org/TR/vc-di-bbs/#base-proof
 mod test {
-    use std::sync::Arc;
 
     use one_crypto::hasher::sha256::SHA256;
     use serde_json::json;
@@ -303,7 +302,6 @@ mod test {
     };
     use crate::provider::key_algorithm::KeyAlgorithm;
     use crate::provider::key_algorithm::bbs::BBS;
-    use crate::provider::key_algorithm::provider::MockKeyAlgorithmProvider;
     use crate::provider::key_storage::provider::SignatureProviderImpl;
     use crate::service::test_utilities::dummy_organisation;
     use crate::util::rdf_canonization::json_ld_processor_options;
@@ -579,7 +577,6 @@ mod test {
             },
             key_handle,
             jwk_key_id: None,
-            key_algorithm_provider: Arc::new(MockKeyAlgorithmProvider::new()),
         }
     }
 }

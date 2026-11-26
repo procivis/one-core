@@ -465,7 +465,6 @@ impl TokenStatusList {
             generate_token_from_entries(vec![], self.params.size.capacity, self.required_bits()?)
                 .await?,
             &*self.key_provider,
-            &self.key_algorithm_provider,
             &self.core_base_url,
             &*self.get_formatter_for_issuance()?,
             purpose,
@@ -530,7 +529,6 @@ impl TokenStatusList {
             issuer_certificate,
             encoded_list,
             &*self.key_provider,
-            &self.key_algorithm_provider,
             &self.core_base_url,
             &*self.get_formatter_for_issuance()?,
             purpose,
@@ -862,7 +860,6 @@ async fn format_status_list_credential(
     issuer_certificate: Option<&Certificate>,
     encoded_list: String,
     key_provider: &dyn KeyProvider,
-    key_algorithm_provider: &Arc<dyn KeyAlgorithmProvider>,
     core_base_url: &Option<String>,
     formatter: &dyn CredentialFormatter,
     purpose: RevocationListPurpose,
@@ -907,8 +904,7 @@ async fn format_status_list_credential(
         None
     };
 
-    let auth_fn =
-        key_provider.get_signature_provider(key, key_id, key_algorithm_provider.clone())?;
+    let auth_fn = key_provider.get_signature_provider(key, key_id)?;
 
     let status_list = formatter
         .format_status_list(

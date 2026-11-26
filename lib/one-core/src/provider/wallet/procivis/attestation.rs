@@ -300,11 +300,9 @@ impl ProcivisWalletProvider {
             None
         };
 
-        let auth_fn = self.key_provider.get_signature_provider(
-            issuer_key,
-            key_id,
-            self.key_algorithm_provider.clone(),
-        )?;
+        let auth_fn = self
+            .key_provider
+            .get_signature_provider(issuer_key, key_id)?;
 
         let public_key_info = match &issuer_identifier.data {
             IdentifierData::Key(_) | IdentifierData::Did(_) => {

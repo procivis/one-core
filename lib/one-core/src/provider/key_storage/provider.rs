@@ -34,7 +34,6 @@ pub trait KeyProvider: Send + Sync {
         &self,
         key: &Key,
         jwk_key_id: Option<String>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     ) -> Result<AuthenticationFn, NestedError> {
         let key_handle = self
             .get_key_storage(key.storage_id()?)
@@ -46,7 +45,6 @@ pub trait KeyProvider: Send + Sync {
             key: key.to_owned(),
             key_handle,
             jwk_key_id,
-            key_algorithm_provider,
         }))
     }
 
@@ -54,7 +52,6 @@ pub trait KeyProvider: Send + Sync {
         &self,
         key: &Key,
         jwk_key_id: Option<String>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     ) -> Result<AuthenticationFn, NestedError> {
         let key_storage = self
             .get_key_storage(key.storage_id()?)
@@ -64,7 +61,6 @@ pub trait KeyProvider: Send + Sync {
             key: key.to_owned(),
             key_storage,
             jwk_key_id,
-            key_algorithm_provider,
         }))
     }
 }
@@ -82,14 +78,12 @@ pub(crate) struct SignatureProviderImpl {
     pub key: Key,
     pub key_handle: KeyHandle,
     pub jwk_key_id: Option<String>,
-    pub key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 pub(crate) struct AttestationSignatureProvider {
     pub key: Key,
     pub key_storage: Arc<dyn KeyStorage>,
     pub jwk_key_id: Option<String>,
-    pub key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 #[async_trait::async_trait]
@@ -110,11 +104,25 @@ impl SignatureProvider for SignatureProviderImpl {
     }
 
     fn jose_alg(&self) -> Result<String, KeyAlgorithmError> {
+        Ok(match (
+            self.key_handle.signature(),
+            self.key_handle.multi_message_signature(),
+        ) {
+            (Some(signature), _) => signature.public().jose_alg(),
+            (_, Some(multi_message)) => multi_message.public().jose_alg(),
+            (None, None) => return Err(KeyAlgorithmError::InvalidKeyType),
+        }
+        .error_while("getting JOSE alg")?)
+    }
+
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
         Ok(self
-            .key_algorithm_provider
-            .key_algorithm_from_key(&self.key)
-            .error_while("getting key algorithm")?
-            .issuance_jose_alg_id())
+            .key_handle
+            .signature()
+            .ok_or(KeyAlgorithmError::InvalidKeyType)?
+            .public()
+            .cose_alg()
+            .error_while("getting COSE alg")?)
     }
 
     fn get_public_key(&self) -> Vec<u8> {
@@ -145,10 +153,26 @@ impl SignatureProvider for AttestationSignatureProvider {
 
     fn jose_alg(&self) -> Result<String, KeyAlgorithmError> {
         Ok(self
-            .key_algorithm_provider
-            .key_algorithm_from_key(&self.key)
-            .error_while("getting key algorithm")?
-            .issuance_jose_alg_id())
+            .key_storage
+            .key_handle(&self.key)
+            .error_while("getting key handle")?
+            .signature()
+            .ok_or(KeyAlgorithmError::InvalidKeyType)?
+            .public()
+            .jose_alg()
+            .error_while("getting JOSE alg")?)
+    }
+
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+        Ok(self
+            .key_storage
+            .key_handle(&self.key)
+            .error_while("getting key handle")?
+            .signature()
+            .ok_or(KeyAlgorithmError::InvalidKeyType)?
+            .public()
+            .cose_alg()
+            .error_while("getting COSE alg")?)
     }
 
     fn get_public_key(&self) -> Vec<u8> {

@@ -435,11 +435,9 @@ impl OpenID4VCIFinal1_0 {
                 "WIA missing subject claim".to_string(),
             ))?;
 
-        let auth_fn = self.key_provider.get_signature_provider(
-            client_attestation_key,
-            None,
-            self.key_algorithm_provider.clone(),
-        )?;
+        let auth_fn = self
+            .key_provider
+            .get_signature_provider(client_attestation_key, None)?;
         create_wallet_unit_attestation_pop(&auth_fn, audience, challenge, &client_id).await
     }
 

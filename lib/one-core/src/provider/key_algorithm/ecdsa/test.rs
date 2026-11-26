@@ -2,7 +2,7 @@ use std::assert_matches;
 
 use assert2::let_assert;
 use similar_asserts::assert_eq;
-use standardized_types::jwk::PrivateJwkEc;
+use standardized_types::jwk::{PrivateJwkEc, PublicJwkEc};
 
 use super::*;
 

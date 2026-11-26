@@ -112,6 +112,10 @@ pub mod ecdsa {
             Ok(String::from("ES256"))
         }
 
+        fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+            Ok(coset::iana::Algorithm::ES256)
+        }
+
         fn get_public_key(&self) -> Vec<u8> {
             PUB_KEY_UNCOMPRESSED.to_vec()
         }
@@ -195,6 +199,10 @@ pub mod eddsa {
 
         fn jose_alg(&self) -> Result<String, KeyAlgorithmError> {
             Ok("EdDSA".to_string())
+        }
+
+        fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+            Ok(coset::iana::Algorithm::EdDSA)
         }
 
         fn get_public_key(&self) -> Vec<u8> {

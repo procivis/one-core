@@ -406,8 +406,13 @@ async fn test_oauth_authorization_server_metadata_eudi_compliant_with_dpop() {
         resp["client_attestation_pop_methods_supported"],
         serde_json::json!(["attestation_pop_jwt", "dpop_combined"])
     );
-    assert_eq!(
-        resp["dpop_signing_alg_values_supported"],
-        serde_json::json!(["ES256"])
-    );
+
+    let mut dpop_signing_algs: Vec<_> = resp["dpop_signing_alg_values_supported"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|alg| alg.as_str().unwrap())
+        .collect();
+    dpop_signing_algs.sort_unstable();
+    assert_eq!(dpop_signing_algs, vec!["ES256", "ES384", "ES512"]);
 }

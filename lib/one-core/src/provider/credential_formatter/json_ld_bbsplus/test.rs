@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::sync::Arc;
 
 use assert2::let_assert;
 use one_crypto::hasher::sha256::SHA256;
@@ -21,7 +20,6 @@ use crate::provider::credential_formatter::model::{
 use crate::provider::credential_formatter::vcdm::VcdmCredential;
 use crate::provider::key_algorithm::KeyAlgorithm;
 use crate::provider::key_algorithm::bbs::BBS;
-use crate::provider::key_algorithm::provider::MockKeyAlgorithmProvider;
 use crate::provider::key_storage::provider::SignatureProviderImpl;
 use crate::service::test_utilities::dummy_organisation;
 use crate::util::rdf_canonization::json_ld_processor_options;
@@ -145,7 +143,6 @@ fn auth_fn() -> impl SignatureProvider {
         },
         key_handle,
         jwk_key_id: None,
-        key_algorithm_provider: Arc::new(MockKeyAlgorithmProvider::new()),
     }
 }
 

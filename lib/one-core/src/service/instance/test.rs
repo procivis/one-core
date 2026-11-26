@@ -24,7 +24,6 @@ use crate::proto::verifier_provider_client::MockVerifierProviderClient;
 use crate::proto::wallet_instance::{MockHolderWalletUnitProto, WalletUnitStatusCheckResponse};
 use crate::proto::wallet_provider_client::MockWalletProviderClient;
 use crate::provider::credential_formatter::model::MockSignatureProvider;
-use crate::provider::key_algorithm::provider::MockKeyAlgorithmProvider;
 use crate::provider::key_storage::MockKeyStorage;
 use crate::provider::key_storage::error::KeyStorageError;
 use crate::provider::key_storage::model::StorageGeneratedKey;
@@ -51,7 +50,6 @@ fn mock_instance_service() -> InstanceService {
         instance_repository: Arc::new(MockInstanceRepository::default()),
         history_repository: Arc::new(MockHistoryRepository::default()),
         key_provider: Arc::new(MockKeyProvider::default()),
-        key_algorithm_provider: Arc::new(MockKeyAlgorithmProvider::default()),
         os_info_provider: Arc::new(MockOSInfoProvider::default()),
         base_url: Some(BASE_URL.to_string()),
         config: Arc::new(CoreConfig::default()),
@@ -118,7 +116,7 @@ async fn holder_register_success() {
         .returning(move |_| Ok(key_storage.clone()));
     key_provider
         .expect_get_attestation_signature_provider()
-        .returning(move |_, _, _| {
+        .returning(move |_, _| {
             let mut signature_provider = MockSignatureProvider::new();
             signature_provider
                 .expect_jose_alg()
@@ -316,7 +314,7 @@ async fn holder_register_aligns_organisation_configuration_with_provider() {
         .returning(move |_| Ok(key_storage.clone()));
     key_provider
         .expect_get_attestation_signature_provider()
-        .returning(move |_, _, _| {
+        .returning(move |_, _| {
             let mut signature_provider = MockSignatureProvider::new();
             signature_provider
                 .expect_jose_alg()

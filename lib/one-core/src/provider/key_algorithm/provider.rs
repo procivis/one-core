@@ -58,7 +58,7 @@ pub trait KeyAlgorithmProvider: Send + Sync {
         r#use: Option<JwkUse>,
     ) -> Result<KeyHandle, KeyAlgorithmProviderError>;
 
-    fn supported_verification_jose_alg_ids(&self) -> Vec<String>;
+    fn supported_storable_jose_alg_ids(&self) -> Vec<String>;
     fn ordered_by_holder_priority(&self) -> Vec<(KeyAlgorithmType, Arc<dyn KeyAlgorithm>)>;
 
     /// All configured key algorithms, including the disabled ones.
@@ -107,7 +107,7 @@ impl KeyAlgorithmProvider for KeyAlgorithmProviderImpl {
     ) -> Option<(KeyAlgorithmType, Arc<dyn KeyAlgorithm>)> {
         self.directory
             .iter()
-            .find(|(_, alg)| alg.cose_alg_id().is_some_and(|alg| alg == cose_alg))
+            .find(|(_, alg)| alg.verification_cose_alg_ids().contains(&cose_alg))
             .map(|(id, alg)| (id.to_owned(), alg.clone()))
     }
 
@@ -172,10 +172,10 @@ impl KeyAlgorithmProvider for KeyAlgorithmProviderImpl {
             .error_while("reconstructing key")?)
     }
 
-    fn supported_verification_jose_alg_ids(&self) -> Vec<String> {
+    fn supported_storable_jose_alg_ids(&self) -> Vec<String> {
         self.directory
             .iter()
-            .flat_map(|(_, key_alg)| key_alg.verification_jose_alg_ids())
+            .flat_map(|(_, key_alg)| key_alg.storable_jose_alg_ids())
             .collect()
     }
 

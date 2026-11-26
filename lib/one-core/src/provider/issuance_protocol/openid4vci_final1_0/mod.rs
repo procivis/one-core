@@ -40,7 +40,7 @@ use shared_types::{
 };
 use standardized_types::iana::{EncryptionAlgorithm, EncryptionKeyManagementAlgorithm};
 use standardized_types::jwe::CompressionAlgorithm;
-use standardized_types::jwk::{JwkUse, Jwks, PublicJwk};
+use standardized_types::jwk::{Jwks, PublicJwk};
 use standardized_types::oauth2::TokenType;
 use standardized_types::oauth2::attestation_based_client_auth::{
     ChallengeResponse, OAUTH_CLIENT_ATTESTATION_CHALLENGE_HEADER,
@@ -121,7 +121,6 @@ use crate::provider::credential_formatter::provider::CredentialFormatterProvider
 use crate::provider::did_method::provider::DidMethodProvider;
 use crate::provider::ecosystem::model::ProtocolArtifact;
 use crate::provider::issuance_protocol::openid4vci_final1_0::model::TransactionCode;
-use crate::provider::key_algorithm::ecdsa::p256_public_key_as_jwk;
 use crate::provider::key_algorithm::key::KeyHandle;
 use crate::provider::key_algorithm::model::Features as KeyAlgorithmFeatures;
 use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
@@ -374,7 +373,6 @@ impl OpenID4VCIFinal1_0 {
             &key,
             self.jwk_key_id_from_identifier(&issuer_identifier, &key)
                 .await?,
-            self.key_algorithm_provider.clone(),
         )?;
 
         let core_base_url = self.base_url.as_ref().ok_or(IssuanceProtocolError::Failed(
@@ -463,11 +461,7 @@ impl OpenID4VCIFinal1_0 {
     ) -> Result<DpopContext, IssuanceProtocolError> {
         let key_id = key.id;
         let jwk = self.dpop_public_jwk(key)?;
-        let auth_fn = self.key_provider.get_signature_provider(
-            key,
-            None,
-            self.key_algorithm_provider.clone(),
-        )?;
+        let auth_fn = self.key_provider.get_signature_provider(key, None)?;
 
         let context = DpopContext::new(
             key_id,
@@ -1058,11 +1052,7 @@ impl OpenID4VCIFinal1_0 {
                 .public_key_info_from_meta_and_holder_binding(configuration, identifier, key)
                 .await?;
 
-            let auth_fn = self.key_provider.get_signature_provider(
-                key,
-                None,
-                self.key_algorithm_provider.clone(),
-            )?;
+            let auth_fn = self.key_provider.get_signature_provider(key, None)?;
 
             // As per https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#name-proof-types
             // the iss field in the proof JWT MUST be the client_id of the Client making the Credential request.
@@ -1269,17 +1259,16 @@ impl OpenID4VCIFinal1_0 {
         let response_encryption_key = algorithm
             .generate_key()
             .error_while("Generating encryption key")?;
-        let key_agreement =
-            response_encryption_key
-                .key
-                .key_agreement()
-                .ok_or(IssuanceProtocolError::Failed(
-                    "Key agreement not set".to_string(),
-                ))?;
-        // A freshly generated key does not have a use attached to it, so jwk created with explicit use
-        let jwk =
-            p256_public_key_as_jwk(&key_agreement.public().as_raw(), Some(JwkUse::Encryption))
-                .error_while("Generating JWK")?;
+        let jwk = response_encryption_key
+            .key
+            .key_agreement()
+            .ok_or(IssuanceProtocolError::Failed(
+                "Key agreement not set".to_string(),
+            ))?
+            .public()
+            .as_jwk()
+            .error_while("creating JWK")?;
+
         body.credential_response_encryption = Some(ResponseEncryption {
             jwk,
             enc,
@@ -2435,7 +2424,7 @@ impl OpenID4VCIFinal1_0 {
             let proof_types_supported: IndexMap<String, ProofTypeSupported> =
                 map_proof_types_supported(
                     self.key_algorithm_provider
-                        .supported_verification_jose_alg_ids(),
+                        .supported_storable_jose_alg_ids(),
                     &schema.wallet_attestation,
                 );
 
@@ -2456,11 +2445,12 @@ impl OpenID4VCIFinal1_0 {
                 let credential_signing_alg_values_supported = format_capabilities
                     .signing_key_algorithms
                     .into_iter()
-                    .filter_map(|alg_type| {
+                    .flat_map(|alg_type| {
                         self.key_algorithm_provider
                             .key_algorithm_from_type(alg_type)
                             .ok()
-                            .map(|alg| alg.issuance_jose_alg_id())
+                            .map(|alg| alg.storable_jose_alg_ids())
+                            .unwrap_or_default()
                     })
                     .collect();
 

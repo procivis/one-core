@@ -1,22 +1,17 @@
 use std::sync::Arc;
 
-use coset::CoseKey;
-use one_crypto::signer::p256::P256Signer;
-use one_crypto::{Signer, SignerError};
+use one_crypto::SignerError;
 use proc_macros::Provider;
 use serde::Deserialize;
 use shared_types::{KeyId, KeyStorageId};
-use standardized_types::jwk::{PrivateJwk, PublicJwk};
+use standardized_types::jwk::PrivateJwk;
 
 use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::model::key::Key;
-use crate::provider::key_algorithm::ecdsa::{
-    p256_public_key_as_cose, p256_public_key_as_jwk, p256_public_key_as_multibase,
-};
+use crate::provider::key_algorithm::ecdsa::p256::P256PublicKeyHandle;
 use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
-    SignaturePublicKeyHandle,
 };
 use crate::provider::key_storage::KeyStorage;
 use crate::provider::key_storage::error::KeyStorageError;
@@ -100,8 +95,8 @@ impl KeyStorage for SecureElementKeyProvider {
 
         Ok(KeyHandle::SignatureOnly(
             SignatureKeyHandle::WithPrivateKey {
-                private: Arc::new(handle.clone()),
-                public: Arc::new(handle),
+                private: Arc::new(handle),
+                public: Arc::new(P256PublicKeyHandle::new(key.public_key.to_owned(), None)),
             },
         ))
     }
@@ -180,32 +175,6 @@ impl SecureElementKeyProvider {
 struct SecureElementKeyHandle {
     key: Key,
     native_storage: Arc<dyn NativeKeyStorage>,
-}
-
-impl SignaturePublicKeyHandle for SecureElementKeyHandle {
-    fn as_jwk(&self) -> Result<PublicJwk, KeyHandleError> {
-        p256_public_key_as_jwk(&self.key.public_key, None)
-    }
-
-    fn as_multibase(&self) -> Result<String, KeyHandleError> {
-        p256_public_key_as_multibase(&self.key.public_key)
-    }
-
-    fn as_raw(&self) -> Vec<u8> {
-        self.key.public_key.clone()
-    }
-
-    fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), KeyHandleError> {
-        Ok(P256Signer.verify(message, signature, &self.key.public_key)?)
-    }
-
-    fn as_cose(&self) -> Result<CoseKey, KeyHandleError> {
-        p256_public_key_as_cose(&self.key.public_key)
-    }
-
-    fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(P256Signer::public_key_to_der(&self.key.public_key)?)
-    }
 }
 
 #[async_trait::async_trait]

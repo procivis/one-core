@@ -38,13 +38,19 @@ pub trait KeyAlgorithm: Provider + Send + Sync {
         r#use: Option<JwkUse>,
     ) -> Result<KeyHandle, KeyAlgorithmError>;
 
-    /// IANA jose/cose identifiers
-    /// https://www.iana.org/assignments/jose/jose.xhtml#web-signature-encryption-algorithms
-    /// https://www.iana.org/assignments/cose/cose.xhtml#algorithms
-    /// https://datatracker.ietf.org/doc/html/draft-ietf-cose-dilithium
-    fn issuance_jose_alg_id(&self) -> String;
-    fn verification_jose_alg_ids(&self) -> Vec<String>;
-    fn cose_alg_id(&self) -> Option<i64>;
+    //  list of supported IANA jose/cose identifiers (for parsing remote public keys)
+    //  storable alternatives can be persisted in key repository,
+    //  others usable for signature verification are listed under verification_*
+    /// <https://www.iana.org/assignments/jose/jose.xhtml#web-signature-encryption-algorithms>
+    fn storable_jose_alg_ids(&self) -> Vec<String>;
+    fn verification_jose_alg_ids(&self) -> Vec<String> {
+        self.storable_jose_alg_ids()
+    }
+    /// <https://www.iana.org/assignments/cose/cose.xhtml#algorithms>
+    fn storable_cose_alg_ids(&self) -> Vec<i64>;
+    fn verification_cose_alg_ids(&self) -> Vec<i64> {
+        self.storable_cose_alg_ids()
+    }
 
     /// parse public keys coming from an external source
     fn parse_jwk(&self, key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError>;

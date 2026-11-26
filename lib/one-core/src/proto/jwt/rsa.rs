@@ -54,6 +54,10 @@ impl SignatureProvider for RS256Signer {
         Ok("RS256".to_string())
     }
 
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+        Ok(coset::iana::Algorithm::RS256)
+    }
+
     fn get_public_key(&self) -> Vec<u8> {
         self.public_key.clone()
     }

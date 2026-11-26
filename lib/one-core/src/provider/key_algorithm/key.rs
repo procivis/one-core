@@ -6,7 +6,6 @@ use coset::CoseKey;
 use one_crypto::encryption::EncryptionError;
 use one_crypto::jwe::PrivateKeyAgreementHandle;
 use one_crypto::signer::bbs::parse_bbs_input;
-use secrecy::SecretString;
 use standardized_types::jwk::PublicJwk;
 use thiserror::Error;
 
@@ -219,6 +218,9 @@ pub trait SignaturePublicKeyHandle: Send + Sync {
     fn as_cose(&self) -> Result<CoseKey, KeyHandleError>;
     fn as_der(&self) -> Result<Vec<u8>, KeyHandleError>;
 
+    fn jose_alg(&self) -> Result<String, KeyHandleError>;
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyHandleError>;
+
     fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), KeyHandleError>;
 }
 
@@ -315,6 +317,8 @@ pub trait MultiMessageSignaturePublicKeyHandle: Send + Sync {
     fn as_multibase(&self) -> Result<String, KeyHandleError>;
     fn as_raw(&self) -> Vec<u8>;
 
+    fn jose_alg(&self) -> Result<String, KeyHandleError>;
+
     fn verify_signature(
         &self,
         header: Vec<u8>,
@@ -341,5 +345,4 @@ pub trait MultiMessageSignaturePublicKeyHandle: Send + Sync {
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
 pub trait MultiMessageSignaturePrivateKeyHandle: Send + Sync {
     fn sign(&self, header: Vec<u8>, messages: Vec<Vec<u8>>) -> Result<Vec<u8>, KeyHandleError>;
-    fn as_jwk(&self) -> Result<SecretString, KeyHandleError>;
 }

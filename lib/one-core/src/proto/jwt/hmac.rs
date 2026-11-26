@@ -45,6 +45,10 @@ impl SignatureProvider for HS256Signer {
         Ok("HS256".to_string())
     }
 
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+        Ok(coset::iana::Algorithm::HMAC_256_256)
+    }
+
     fn get_public_key(&self) -> Vec<u8> {
         Default::default()
     }

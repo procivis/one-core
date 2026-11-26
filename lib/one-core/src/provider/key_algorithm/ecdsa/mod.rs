@@ -1,31 +1,29 @@
 //! https://datatracker.ietf.org/doc/html/rfc7518
 
-use std::sync::Arc;
-
-use async_trait::async_trait;
 use coset::iana::EnumI64;
-use coset::{CoseKey, CoseKeyBuilder, iana};
-use ct_codecs::{Base64UrlSafeNoPadding, Decoder, Encoder};
-use one_crypto::Signer;
-use one_crypto::encryption::EncryptionError;
-use one_crypto::jwe::PrivateKeyAgreementHandle;
+use coset::{CoseKey, iana};
+use ct_codecs::{Base64UrlSafeNoPadding, Decoder};
 use one_crypto::signer::p256::P256Signer;
+use one_crypto::signer::p384::P384Signer;
+use one_crypto::signer::p521::P521Signer;
 use proc_macros::Provider;
 use secrecy::{ExposeSecret, SecretSlice};
-use standardized_types::jwk::{JwkUse, PrivateJwk, PublicJwk, PublicJwkEc};
+use standardized_types::jwk::{JwkUse, PrivateJwk, PublicJwk};
 
+use self::p256::{P256PrivateKeyHandle, P256PublicKeyHandle};
+use self::p384::P384PublicKeyHandle;
+use self::p521::P521PublicKeyHandle;
 use crate::config::core_config::KeyAlgorithmType;
 use crate::provider::key_algorithm::error::KeyAlgorithmError;
-use crate::provider::key_algorithm::key::{
-    KeyAgreementHandle, KeyHandle, KeyHandleError, PublicKeyAgreementHandle, SignatureKeyHandle,
-    SignaturePrivateKeyHandle, SignaturePublicKeyHandle,
-};
+use crate::provider::key_algorithm::key::KeyHandle;
 use crate::provider::key_algorithm::model::{
     Features, GeneratedKey, KeyAlgorithmCapabilities, SupportedAlgorithm,
 };
 use crate::provider::key_algorithm::{KeyAlgorithm, parse_multibase_with_tag};
 
+pub(crate) mod p256;
 mod p384;
+mod p521;
 
 #[cfg(test)]
 mod test;
@@ -47,20 +45,11 @@ impl KeyAlgorithm for Ecdsa {
     fn generate_key(&self) -> Result<GeneratedKey, KeyAlgorithmError> {
         let (private, public) = P256Signer::generate_key_pair()?;
 
-        let private_handle = Arc::new(P256PrivateKeyHandle::new(private.clone(), public.clone()));
-        let public_handle = Arc::new(P256PublicKeyHandle::new(public.clone(), None));
+        let private_handle = P256PrivateKeyHandle::new(private.clone(), public.clone());
+        let public_handle = P256PublicKeyHandle::new(public.clone(), None);
 
         Ok(GeneratedKey {
-            key: KeyHandle::SignatureAndKeyAgreement {
-                signature: SignatureKeyHandle::WithPrivateKey {
-                    private: private_handle.clone(),
-                    public: public_handle.clone(),
-                },
-                key_agreement: KeyAgreementHandle::WithPrivateKey {
-                    private: private_handle,
-                    public: public_handle,
-                },
-            },
+            key: public_handle.into_key_handle(Some(private_handle)),
             public,
             private,
         })
@@ -72,85 +61,94 @@ impl KeyAlgorithm for Ecdsa {
         private_key: Option<SecretSlice<u8>>,
         r#use: Option<JwkUse>,
     ) -> Result<KeyHandle, KeyAlgorithmError> {
-        if let Some(private_key) = private_key {
-            let private_handle =
-                Arc::new(P256PrivateKeyHandle::new(private_key, public_key.to_vec()));
-            let public_handle = Arc::new(P256PublicKeyHandle::new(public_key.to_vec(), r#use));
+        let public_handle = P256PublicKeyHandle::new(public_key.to_vec(), r#use);
+        let private_handle = private_key
+            .map(|private_key| P256PrivateKeyHandle::new(private_key, public_key.to_vec()));
 
-            Ok(KeyHandle::SignatureAndKeyAgreement {
-                signature: SignatureKeyHandle::WithPrivateKey {
-                    private: private_handle.clone(),
-                    public: public_handle.clone(),
-                },
-                key_agreement: KeyAgreementHandle::WithPrivateKey {
-                    private: private_handle,
-                    public: public_handle,
-                },
-            })
-        } else {
-            let public_handle = Arc::new(P256PublicKeyHandle::new(public_key.to_vec(), r#use));
-
-            Ok(KeyHandle::SignatureAndKeyAgreement {
-                signature: SignatureKeyHandle::PublicKeyOnly(public_handle.clone()),
-                key_agreement: KeyAgreementHandle::PublicKeyOnly(public_handle),
-            })
-        }
+        Ok(public_handle.into_key_handle(private_handle))
     }
 
-    fn issuance_jose_alg_id(&self) -> String {
-        "ES256".to_owned()
-    }
-
-    fn verification_jose_alg_ids(&self) -> Vec<String> {
+    fn storable_jose_alg_ids(&self) -> Vec<String> {
         vec!["ES256".to_string()]
     }
+    fn verification_jose_alg_ids(&self) -> Vec<String> {
+        vec![
+            "ES256".to_string(),
+            "ES384".to_string(),
+            "ES512".to_string(),
+        ]
+    }
 
-    fn cose_alg_id(&self) -> Option<i64> {
-        Some(iana::Algorithm::ES256.to_i64())
+    fn storable_cose_alg_ids(&self) -> Vec<i64> {
+        vec![
+            iana::Algorithm::ES256.to_i64(),
+            iana::Algorithm::ESP256.to_i64(),
+        ]
+    }
+    fn verification_cose_alg_ids(&self) -> Vec<i64> {
+        vec![
+            iana::Algorithm::ES256.to_i64(),
+            iana::Algorithm::ESP256.to_i64(),
+            iana::Algorithm::ES384.to_i64(),
+            iana::Algorithm::ESP384.to_i64(),
+            iana::Algorithm::ES512.to_i64(),
+            iana::Algorithm::ESP512.to_i64(),
+        ]
     }
 
     fn parse_jwk(&self, key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError> {
-        if let PublicJwk::Ec(data) = key {
-            let x = Base64UrlSafeNoPadding::decode_to_vec(&data.x, None)?;
-            let y = Base64UrlSafeNoPadding::decode_to_vec(
-                data.y
-                    .as_ref()
-                    .ok_or(KeyAlgorithmError::MissingParameter("Y".to_string()))?,
-                None,
-            )?;
+        let PublicJwk::Ec(data) = key else {
+            return Err(KeyAlgorithmError::InvalidKeyType);
+        };
 
-            let public_key = P256Signer::parse_public_key_coordinates(&x, &y, true)?;
-            let handle = Arc::new(P256PublicKeyHandle::new(public_key, data.r#use.clone()));
+        let x = Base64UrlSafeNoPadding::decode_to_vec(&data.x, None)?;
+        let y = Base64UrlSafeNoPadding::decode_to_vec(
+            data.y
+                .as_ref()
+                .ok_or(KeyAlgorithmError::MissingParameter("Y".to_string()))?,
+            None,
+        )?;
 
-            Ok(KeyHandle::SignatureAndKeyAgreement {
-                signature: SignatureKeyHandle::PublicKeyOnly(handle.clone()),
-                key_agreement: KeyAgreementHandle::PublicKeyOnly(handle),
-            })
-        } else {
-            Err(KeyAlgorithmError::InvalidKeyType)
-        }
+        Ok(match data.crv.as_str() {
+            "P-256" => {
+                let public_key = P256Signer::parse_public_key_coordinates(&x, &y, true)?;
+                P256PublicKeyHandle::new(public_key, data.r#use.clone()).into_key_handle(None)
+            }
+            "P-384" => {
+                let public_key = P384Signer::parse_public_key_coordinates(&x, &y, true)?;
+                P384PublicKeyHandle::new(public_key).into_key_handle()
+            }
+            "P-521" => {
+                let public_key = P521Signer::parse_public_key_coordinates(&x, &y, true)?;
+                P521PublicKeyHandle::new(public_key).into_key_handle()
+            }
+            // TODO (ONE-12021): implement other ECDSA algorithms
+            other_crv => {
+                return Err(KeyAlgorithmError::NotSupported(format!("crv {other_crv}")));
+            }
+        })
     }
 
     fn parse_private_jwk(&self, jwk: PrivateJwk) -> Result<GeneratedKey, KeyAlgorithmError> {
-        match jwk {
-            PrivateJwk::Ec(data) => {
-                if data.crv != "P-256" {
-                    return Err(KeyAlgorithmError::NotSupported(format!("crv {}", data.crv)));
-                }
-                let d: SecretSlice<u8> =
-                    Base64UrlSafeNoPadding::decode_to_vec(data.d.expose_secret(), None)?.into();
+        let PrivateJwk::Ec(data) = jwk else {
+            return Err(KeyAlgorithmError::InvalidKeyType);
+        };
 
-                let (private, public) = P256Signer::parse_private_key_coordinates(&d, true)?;
-
-                let key = self.reconstruct_key(&public, Some(private.clone()), data.r#use)?;
-                Ok(GeneratedKey {
-                    key,
-                    public,
-                    private,
-                })
-            }
-            _ => Err(KeyAlgorithmError::InvalidKeyType),
+        if data.crv != "P-256" {
+            return Err(KeyAlgorithmError::NotSupported(format!("crv {}", data.crv)));
         }
+
+        let d: SecretSlice<u8> =
+            Base64UrlSafeNoPadding::decode_to_vec(data.d.expose_secret(), None)?.into();
+
+        let (private, public) = P256Signer::parse_private_key_coordinates(&d, true)?;
+
+        let key = self.reconstruct_key(&public, Some(private.clone()), data.r#use)?;
+        Ok(GeneratedKey {
+            key,
+            public,
+            private,
+        })
     }
 
     fn parse_multibase(&self, multibase: &str) -> Result<KeyHandle, KeyAlgorithmError> {
@@ -166,18 +164,15 @@ impl KeyAlgorithm for Ecdsa {
         Ok(match algorithm {
             SupportedAlgorithm::P256 => {
                 let public_key = P256Signer::parse_public_key_from_der(public_key_der, true)?;
-                let handle = Arc::new(P256PublicKeyHandle::new(public_key, None));
-                KeyHandle::SignatureAndKeyAgreement {
-                    signature: SignatureKeyHandle::PublicKeyOnly(handle.clone()),
-                    key_agreement: KeyAgreementHandle::PublicKeyOnly(handle),
-                }
+                P256PublicKeyHandle::new(public_key, None).into_key_handle(None)
             }
             SupportedAlgorithm::P384 => {
-                let handle = self::p384::P384PublicKeyHandle::from_der(public_key_der)?;
-                KeyHandle::SignatureOnly(SignatureKeyHandle::PublicKeyOnly(Arc::new(handle)))
+                P384PublicKeyHandle::from_der(public_key_der)?.into_key_handle()
             }
-            SupportedAlgorithm::P521
-            | SupportedAlgorithm::BrainpoolP256r1
+            SupportedAlgorithm::P521 => {
+                P521PublicKeyHandle::from_der(public_key_der)?.into_key_handle()
+            }
+            SupportedAlgorithm::BrainpoolP256r1
             | SupportedAlgorithm::BrainpoolP320r1
             | SupportedAlgorithm::BrainpoolP384r1
             | SupportedAlgorithm::BrainpoolP512r1 => {
@@ -221,138 +216,9 @@ impl KeyAlgorithm for Ecdsa {
                 .to_vec();
 
             let public_key = P256Signer::parse_public_key_coordinates(&x, &y, true)?;
-            let handle = Arc::new(P256PublicKeyHandle::new(public_key, None));
-
-            KeyHandle::SignatureAndKeyAgreement {
-                signature: SignatureKeyHandle::PublicKeyOnly(handle.clone()),
-                key_agreement: KeyAgreementHandle::PublicKeyOnly(handle),
-            }
+            P256PublicKeyHandle::new(public_key, None).into_key_handle(None)
         } else {
             return Err(KeyAlgorithmError::NotSupported(format!("crv: {crv}")));
         })
     }
-}
-
-pub(crate) struct P256PublicKeyHandle {
-    public_key: Vec<u8>,
-    r#use: Option<JwkUse>,
-}
-
-impl P256PublicKeyHandle {
-    pub(crate) fn new(public_key: Vec<u8>, r#use: Option<JwkUse>) -> Self {
-        Self { public_key, r#use }
-    }
-}
-
-struct P256PrivateKeyHandle {
-    private_key: SecretSlice<u8>,
-    public_key: Vec<u8>,
-}
-
-impl P256PrivateKeyHandle {
-    fn new(private_key: SecretSlice<u8>, public_key: Vec<u8>) -> Self {
-        Self {
-            private_key,
-            public_key,
-        }
-    }
-}
-
-impl SignaturePublicKeyHandle for P256PublicKeyHandle {
-    fn as_jwk(&self) -> Result<PublicJwk, KeyHandleError> {
-        p256_public_key_as_jwk(&self.public_key, self.r#use.clone())
-    }
-
-    fn as_multibase(&self) -> Result<String, KeyHandleError> {
-        p256_public_key_as_multibase(&self.public_key)
-    }
-
-    fn as_raw(&self) -> Vec<u8> {
-        self.public_key.clone()
-    }
-
-    fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), KeyHandleError> {
-        Ok(P256Signer.verify(message, signature, &self.public_key)?)
-    }
-
-    fn as_cose(&self) -> Result<CoseKey, KeyHandleError> {
-        p256_public_key_as_cose(&self.public_key)
-    }
-
-    fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(P256Signer::public_key_to_der(&self.public_key)?)
-    }
-}
-
-#[async_trait::async_trait]
-impl SignaturePrivateKeyHandle for P256PrivateKeyHandle {
-    async fn sign(&self, message: &[u8]) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(P256Signer.sign(message, &self.public_key, &self.private_key)?)
-    }
-}
-
-impl PublicKeyAgreementHandle for P256PublicKeyHandle {
-    fn as_jwk(&self) -> Result<PublicJwk, KeyHandleError> {
-        p256_public_key_as_jwk(&self.public_key, self.r#use.clone())
-    }
-
-    fn as_multibase(&self) -> Result<String, KeyHandleError> {
-        p256_public_key_as_multibase(&self.public_key)
-    }
-
-    fn as_raw(&self) -> Vec<u8> {
-        self.public_key.clone()
-    }
-
-    fn as_cose(&self) -> Result<CoseKey, KeyHandleError> {
-        p256_public_key_as_cose(&self.public_key)
-    }
-
-    fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(P256Signer::public_key_to_der(&self.public_key)?)
-    }
-}
-
-#[async_trait]
-impl PrivateKeyAgreementHandle for P256PrivateKeyHandle {
-    async fn shared_secret(
-        &self,
-        remote_jwk: &PublicJwk,
-    ) -> Result<SecretSlice<u8>, EncryptionError> {
-        P256Signer::shared_secret_p256(&self.private_key, remote_jwk)
-    }
-}
-
-pub(crate) fn p256_public_key_as_jwk(
-    public_key: &[u8],
-    r#use: Option<JwkUse>,
-) -> Result<PublicJwk, KeyHandleError> {
-    let (x, y) = P256Signer::get_public_key_coordinates(public_key)?;
-
-    let alg = match r#use {
-        Some(JwkUse::Encryption) => Some("ECDH-ES".to_string()),
-        Some(JwkUse::Signature) => Some("ES256".to_string()),
-        _ => None,
-    };
-
-    Ok(PublicJwk::Ec(PublicJwkEc {
-        alg,
-        r#use,
-        kid: None,
-        crv: "P-256".to_string(),
-        x: Base64UrlSafeNoPadding::encode_to_string(x)?,
-        y: Some(Base64UrlSafeNoPadding::encode_to_string(y)?),
-    }))
-}
-
-pub(crate) fn p256_public_key_as_multibase(public_key: &[u8]) -> Result<String, KeyHandleError> {
-    let codec = &[0x80, 0x24];
-    let key = P256Signer::parse_public_key(public_key, true)?;
-    let data = [codec, key.as_slice()].concat();
-    Ok(format!("z{}", bs58::encode(data).into_string()))
-}
-
-pub(crate) fn p256_public_key_as_cose(public_key: &[u8]) -> Result<CoseKey, KeyHandleError> {
-    let (x, y) = P256Signer::public_key_coordinates(public_key)?;
-    Ok(CoseKeyBuilder::new_ec2_pub_key(iana::EllipticCurve::P_256, x, y).build())
 }

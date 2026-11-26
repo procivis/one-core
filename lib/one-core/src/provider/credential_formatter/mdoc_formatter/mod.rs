@@ -35,7 +35,7 @@ use time::{Date, Duration, OffsetDateTime};
 use self::util::{
     Bstr, DataElementValue, DateTime, DeviceKey, DeviceKeyInfo, DigestAlgorithm, DigestIDs,
     EmbeddedCbor, IssuerSigned, IssuerSignedItem, MobileSecurityObject, Namespace, Namespaces,
-    ValidityInfo, ValueDigests, build_algorithm_header_value, extract_algorithm_from_header,
+    ValidityInfo, ValueDigests, extract_algorithm_from_header,
     extract_certificate_from_x5chain_header, try_extract_holder_public_key,
     try_extract_mobile_security_object,
 };
@@ -250,10 +250,6 @@ impl CredentialFormatter for MdocFormatter {
         };
         let mso = EmbeddedCbor::<MobileSecurityObject>::new(mso)?.into_bytes();
 
-        let key_algorithm = auth_fn
-            .get_key_algorithm()
-            .map_err(|key_type| FormatterError::CouldNotFormat(format!("Failed mapping algorithm `{key_type}` to name compatible with allowed COSE Algorithms")))?;
-
         let Some(certificate) = credential_data.issuer_certificate else {
             return Err(FormatterError::CouldNotFormat(
                 "Missing issuer certificate".to_string(),
@@ -276,7 +272,7 @@ impl CredentialFormatter for MdocFormatter {
             .build();
 
         let protected_headers = HeaderBuilder::new()
-            .algorithm(build_algorithm_header_value(key_algorithm)?)
+            .algorithm(auth_fn.cose_alg().error_while("getting COSE alg")?)
             .add_header(
                 HeaderParameter::X5T,
                 build_x5thumbprint_header(&certificate)?,
@@ -329,14 +325,10 @@ impl CredentialFormatter for MdocFormatter {
             ));
         };
 
-        let algorithm = auth_fn
-            .get_key_algorithm()
-            .error_while("getting key algorithm")?;
-
         let list = Base64UrlSafeNoPadding::decode_to_vec(encoded_list, None)?;
 
         let protected_headers = HeaderBuilder::new()
-            .algorithm(build_algorithm_header_value(algorithm)?)
+            .algorithm(auth_fn.cose_alg().error_while("getting COSE alg")?)
             .add_header(
                 HeaderParameter::ObjectContentType,
                 ciborium::Value::Text("application/statuslist+cwt".to_string()),
@@ -861,9 +853,7 @@ pub async fn try_verify_detached_signature_with_provider(
         payload,
     );
 
-    let algorithm = extract_algorithm_from_header(device_signature).ok_or(
-        TokenError::MissingJOSEAlgorithm("Missing or invalid signature algorithm".to_string()),
-    )?;
+    let algorithm = extract_algorithm_from_header(device_signature)?;
 
     let signature = &device_signature.signature;
 

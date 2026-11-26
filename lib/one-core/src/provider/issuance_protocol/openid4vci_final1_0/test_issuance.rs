@@ -179,7 +179,7 @@ async fn test_issuer_submit_succeeds() {
     key_provider
         .expect_get_signature_provider()
         .once()
-        .returning(|_, _, _| Ok(Box::<MockSignatureProvider>::default()));
+        .returning(|_, _| Ok(Box::<MockSignatureProvider>::default()));
 
     let provider = OpenID4VCIFinal1_0::new(
         Arc::new(MockHttpClient::new()),
@@ -380,7 +380,7 @@ async fn test_issue_credential_for_mdoc_succeeds() {
     key_provider
         .expect_get_signature_provider()
         .once()
-        .returning(|_, _, _| Ok(Box::<MockSignatureProvider>::default()));
+        .returning(|_, _| Ok(Box::<MockSignatureProvider>::default()));
 
     let service = OpenID4VCIFinal1_0::new(
         Arc::new(MockHttpClient::new()),
@@ -496,7 +496,7 @@ async fn test_issue_credential_for_existing_mdoc_succeeds() {
     key_provider
         .expect_get_signature_provider()
         .once()
-        .returning(|_, _, _| Ok(Box::<MockSignatureProvider>::default()));
+        .returning(|_, _| Ok(Box::<MockSignatureProvider>::default()));
 
     let mut config = dummy_config();
 

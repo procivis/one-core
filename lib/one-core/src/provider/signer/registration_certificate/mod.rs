@@ -22,7 +22,6 @@ use crate::model::key::Key;
 use crate::proto::jwt::JwtPublicKeyInfo;
 use crate::provider::credential_formatter::model::CredentialStatus;
 use crate::provider::credential_formatter::sdjwtvc_formatter::model::SdJwtVcStatusList;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::revocation::RevocationMethod;
 use crate::provider::revocation::provider::RevocationMethodProvider;
@@ -63,7 +62,6 @@ pub struct RegistrationCertificate {
     params: Params,
     revocation_method_provider: Arc<dyn RevocationMethodProvider>,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 impl RegistrationCertificate {
@@ -72,14 +70,12 @@ impl RegistrationCertificate {
         params: Params,
         revocation_method_provider: Arc<dyn RevocationMethodProvider>,
         key_provider: Arc<dyn KeyProvider>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     ) -> Self {
         Self {
             config_key: config_name,
             params,
             revocation_method_provider,
             key_provider,
-            key_algorithm_provider,
         }
     }
 
@@ -205,19 +201,10 @@ impl RegistrationCertificate {
         pubkey_info: Option<JwtPublicKeyInfo>,
         payload: WRPRegistrationCertificatePayload,
     ) -> Result<String, SignerError> {
-        let key_algorithm = self
-            .key_algorithm_provider
-            .key_algorithm_from_key(&key)
-            .error_while("getting key algorithm")?;
-
-        let signer = self.key_provider.get_signature_provider(
-            &key,
-            None,
-            self.key_algorithm_provider.clone(),
-        )?;
+        let signer = self.key_provider.get_signature_provider(&key, None)?;
         let jwt = WRPRegistrationCertificate::new(
             "rc-wrp+jwt".to_owned(),
-            key_algorithm.issuance_jose_alg_id(),
+            signer.jose_alg().error_while("getting JOSE alg")?,
             None,
             pubkey_info,
             payload,

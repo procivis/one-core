@@ -33,7 +33,6 @@ use crate::model::trust_list_publication::{
 use crate::model::trust_list_role::TrustListRoleEnum;
 use crate::proto::certificate_validator::parse::extract_leaf_pem_from_chain;
 use crate::proto::xades::XAdESProto;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::trust_list_publisher::error::TrustListPublisherError;
 use crate::provider::trust_list_publisher::{
@@ -48,7 +47,6 @@ pub(crate) struct EtsiLotePublisher {
     pub method_id: TrustListPublisherId,
     pub params: EtsiLoteParams,
     pub key_provider: Arc<dyn KeyProvider>,
-    pub key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     pub xades_proto: Arc<dyn XAdESProto>,
     pub trust_list_publication_repository: Arc<dyn TrustListPublicationRepository>,
     pub trust_entry_repository: Arc<dyn TrustEntryRepository>,
@@ -297,11 +295,7 @@ impl EtsiLotePublisher {
 
         let x5c = pem_chain_into_x5c(&certificate.chain)?;
 
-        let signer = self.key_provider.get_signature_provider(
-            &key,
-            None,
-            self.key_algorithm_provider.clone(),
-        )?;
+        let signer = self.key_provider.get_signature_provider(&key, None)?;
 
         match self.params.content_type {
             LoteContentType::Xml => {

@@ -18,7 +18,6 @@ use crate::proto::jwt::{Jwt, JwtPublicKeyInfo};
 use crate::proto::transaction_manager::TransactionManager;
 use crate::provider::caching_loader::{CachingLoader, ResolveResult, Resolver};
 use crate::provider::issuance_protocol::IssuanceProtocol;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::remote_entity_storage::db_storage::DbStorage;
 use crate::provider::remote_entity_storage::in_memory::InMemoryStorage;
@@ -66,14 +65,12 @@ pub(crate) trait IssuerMetadataFetcher<CustomHeader: Send + Sync = ()>: Send + S
 pub(crate) struct IssuerMetadataCache {
     inner: CachingLoader<OID4VCIFinal1_0ServiceError>,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 impl IssuerMetadataCache {
     fn new(
         storage: Arc<dyn RemoteEntityStorage>,
         key_provider: Arc<dyn KeyProvider>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
         cache_size: usize,
         cache_refresh_timeout: time::Duration,
         refresh_after: time::Duration,
@@ -87,7 +84,6 @@ impl IssuerMetadataCache {
                 refresh_after,
             ),
             key_provider,
-            key_algorithm_provider,
         }
     }
 }
@@ -117,7 +113,6 @@ where
                     issuance_protocol,
                     custom_header,
                     key_provider: self.key_provider.clone(),
-                    key_algorithm_provider: self.key_algorithm_provider.clone(),
                 }),
                 false,
             )
@@ -145,7 +140,6 @@ where
                     metadata,
                     custom_header,
                     key_provider: self.key_provider.clone(),
-                    key_algorithm_provider: self.key_algorithm_provider.clone(),
                 }),
                 false,
             )
@@ -169,7 +163,6 @@ struct CredentialIssuerMetadataResolver<CustomHeader = ()> {
     issuance_protocol: Arc<dyn IssuanceProtocol>,
     custom_header: CustomHeader,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 #[async_trait::async_trait]
@@ -196,7 +189,6 @@ impl<CustomHeader: Serialize + Send + Sync> Resolver
         let jwt = sign_metadata(
             &self.identifier,
             &self.key_provider,
-            &self.key_algorithm_provider,
             "openidvci-issuer-metadata+jwt",
             &self.custom_header,
             JWTPayload {
@@ -225,7 +217,6 @@ struct AuthorizationServerMetadataResolver<CustomHeader = ()> {
     metadata: AuthorizationServerMetadata,
     custom_header: CustomHeader,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 #[async_trait::async_trait]
@@ -243,7 +234,6 @@ impl<CustomHeader: Serialize + Send + Sync> Resolver
         let jwt = sign_metadata(
             &self.identifier,
             &self.key_provider,
-            &self.key_algorithm_provider,
             // RFC 8414 does not register a media type for the signed metadata JWT
             "JWT",
             &self.custom_header,
@@ -275,7 +265,6 @@ impl<CustomHeader: Serialize + Send + Sync> Resolver
 async fn sign_metadata<T: Serialize + Send + Sync, H: Serialize + Send + Sync>(
     identifier: &Identifier,
     key_provider: &Arc<dyn KeyProvider>,
-    key_algorithm_provider: &Arc<dyn KeyAlgorithmProvider>,
     token_type: &str,
     custom_header: H,
     mut payload: JWTPayload<T>,
@@ -302,11 +291,7 @@ async fn sign_metadata<T: Serialize + Send + Sync, H: Serialize + Send + Sync>(
         None
     };
 
-    let auth_fn = key_provider.get_signature_provider(
-        signing_key.key(),
-        kid,
-        key_algorithm_provider.clone(),
-    )?;
+    let auth_fn = key_provider.get_signature_provider(signing_key.key(), kid)?;
 
     let key_info = match &signing_key {
         SelectedKey::Key(key) => {
@@ -365,7 +350,6 @@ pub(crate) fn initialize_issuer_metadata_cache_from_config<CustomHeader>(
     config: &CoreConfig,
     remote_entity_cache_repository: Arc<dyn RemoteEntityCacheRepository>,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     transaction_manager: Arc<dyn TransactionManager>,
 ) -> Result<Arc<dyn IssuerMetadataFetcher<CustomHeader>>, anyhow::Error>
 where
@@ -389,7 +373,6 @@ where
     let cache = IssuerMetadataCache::new(
         storage,
         key_provider,
-        key_algorithm_provider,
         config.cache_size as usize,
         config.cache_refresh_timeout_seconds,
         config.refresh_after_seconds,

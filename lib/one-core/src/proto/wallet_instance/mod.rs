@@ -21,9 +21,7 @@ use crate::proto::jwt::{Jwt, JwtPublicKeyInfo};
 use crate::proto::wallet_provider_client::WalletProviderClient;
 use crate::proto::wallet_provider_client::dto::IssueWalletAttestationResponse;
 use crate::provider::credential_formatter::model::{CertificateDetails, IdentifierDetails};
-use crate::provider::key_algorithm::KeyAlgorithm;
 use crate::provider::key_algorithm::key::KeyHandle;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::revocation::model::RevocationState;
 use crate::provider::revocation::provider::RevocationMethodProvider;
@@ -121,7 +119,6 @@ impl ErrorCodeMixin for Error {
 
 pub struct HolderWalletUnitProtoImpl {
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     wallet_provider_client: Arc<dyn WalletProviderClient>,
     revocation_method_provider: Arc<dyn RevocationMethodProvider>,
     certificate_validator: Arc<dyn CertificateValidator>,
@@ -131,7 +128,6 @@ pub struct HolderWalletUnitProtoImpl {
 impl HolderWalletUnitProtoImpl {
     pub(crate) fn new(
         key_provider: Arc<dyn KeyProvider>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
         wallet_provider_client: Arc<dyn WalletProviderClient>,
         revocation_method_provider: Arc<dyn RevocationMethodProvider>,
         certificate_validator: Arc<dyn CertificateValidator>,
@@ -139,7 +135,6 @@ impl HolderWalletUnitProtoImpl {
     ) -> Self {
         Self {
             key_provider,
-            key_algorithm_provider,
             wallet_provider_client,
             revocation_method_provider,
             certificate_validator,
@@ -151,14 +146,19 @@ impl HolderWalletUnitProtoImpl {
         &self,
         wallet_provider_url: &str,
         key_handle: &KeyHandle,
-        key_algorithm: &dyn KeyAlgorithm,
     ) -> Result<String, Error> {
         let public_key = key_handle.public_key_as_jwk().error_while("creating JWK")?;
+        let jose_alg = key_handle
+            .signature()
+            .ok_or(Error::MappingError("invalid key".to_string()))?
+            .public()
+            .jose_alg()
+            .error_while("getting JOSE alg")?;
 
         let now = crate::clock::now_utc();
         let jwt = Jwt::new(
             "JWT".to_string(),
-            key_algorithm.issuance_jose_alg_id(),
+            jose_alg,
             None,
             Some(JwtPublicKeyInfo::Jwk(public_key)),
             JWTPayload {
@@ -192,15 +192,8 @@ impl HolderWalletUnitProtoImpl {
         Ok(token)
     }
 
-    fn get_key_handle(&self, key: &Key) -> Result<(KeyHandle, Arc<dyn KeyAlgorithm>), Error> {
-        let key_algorithm = self
-            .key_algorithm_provider
-            .key_algorithm_from_key(key)
-            .error_while("getting key algorithm")?;
-
-        let key_handle = key.handle(self.key_provider.as_ref())?;
-
-        Ok((key_handle, key_algorithm))
+    fn get_key_handle(&self, key: &Key) -> Result<KeyHandle, Error> {
+        Ok(key.handle(self.key_provider.as_ref())?)
     }
 }
 
@@ -361,13 +354,9 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
                 "holder wallet unit authentication key not found".to_string(),
             ))?;
 
-        let (key_handle, key_algorithm) = self.get_key_handle(key.as_ref().await?.as_ref())?;
+        let key_handle = self.get_key_handle(key.as_ref().await?.as_ref())?;
         let bearer_token = self
-            .create_proof_of_key_possesion(
-                &holder_wallet_unit.provider_url,
-                &key_handle,
-                key_algorithm.as_ref(),
-            )
+            .create_proof_of_key_possesion(&holder_wallet_unit.provider_url, &key_handle)
             .await?;
 
         let revocation_check_status = self
@@ -406,12 +395,11 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
         let wia_proof = match request {
             IssueWalletAttestationRequest::Wia(WIARequestParams { key })
             | IssueWalletAttestationRequest::WuaAndWia(_, WIARequestParams { key }) => {
-                let (key_handle, key_algorithm) = self.get_key_handle(key)?;
+                let key_handle = self.get_key_handle(key)?;
                 let proof = self
                     .create_proof_of_key_possesion(
                         &holder_wallet_instance.provider_url,
                         &key_handle,
-                        key_algorithm.as_ref(),
                     )
                     .await?;
                 vec![IssueWiaRequestDTO { proof }]
@@ -426,12 +414,11 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
             | IssueWalletAttestationRequest::Wua(WUARequestParams { attested_keys }) => {
                 let mut requests = Vec::with_capacity(attested_keys.len());
                 for (key, security_level) in attested_keys {
-                    let (key_handle, key_algorithm) = self.get_key_handle(key)?;
+                    let key_handle = self.get_key_handle(key)?;
                     let proof = self
                         .create_proof_of_key_possesion(
                             &holder_wallet_instance.provider_url,
                             &key_handle,
-                            key_algorithm.as_ref(),
                         )
                         .await?;
 
@@ -445,14 +432,9 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
             _ => vec![],
         };
 
-        let (key_handle, key_algorithm) =
-            self.get_key_handle(authentication_key.as_ref().await?.as_ref())?;
+        let key_handle = self.get_key_handle(authentication_key.as_ref().await?.as_ref())?;
         let bearer_token = self
-            .create_proof_of_key_possesion(
-                &holder_wallet_instance.provider_url,
-                &key_handle,
-                key_algorithm.as_ref(),
-            )
+            .create_proof_of_key_possesion(&holder_wallet_instance.provider_url, &key_handle)
             .await?;
 
         let issuance_result = self

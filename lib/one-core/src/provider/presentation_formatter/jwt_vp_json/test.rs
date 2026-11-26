@@ -116,16 +116,11 @@ async fn test_format_presentation() {
 
     let leeway_seconds = Duration::seconds(45);
 
-    let mut key_algorithm = MockKeyAlgorithm::new();
-    key_algorithm
-        .expect_issuance_jose_alg_id()
-        .returning(|| "ES256".to_string());
-
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::new();
     key_algorithm_provider
         .expect_key_algorithm_from_type()
         .with(eq(KeyAlgorithmType::Ecdsa))
-        .return_once(|_| Ok(Arc::new(key_algorithm)));
+        .return_once(|_| Ok(Arc::new(MockKeyAlgorithm::new())));
 
     let jwt_formatter = JwtVpPresentationFormatter {
         params: Params { leeway_seconds },

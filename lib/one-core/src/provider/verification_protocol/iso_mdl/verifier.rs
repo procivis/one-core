@@ -23,9 +23,7 @@ use crate::proto::cose::{CoseSign1, CoseSign1Builder};
 use crate::proto::ecosystem_resolver::EcosystemResolver;
 use crate::proto::identifier_creator::IdentifierCreator;
 use crate::provider::blob_storage::provider::BlobStorageProvider;
-use crate::provider::credential_formatter::mdoc_formatter::util::{
-    EmbeddedCbor, build_algorithm_header_value,
-};
+use crate::provider::credential_formatter::mdoc_formatter::util::EmbeddedCbor;
 use crate::provider::credential_formatter::mdoc_formatter::{
     HeaderBuilderExt, build_x5chain_header_value,
 };
@@ -178,11 +176,6 @@ pub(super) async fn prepare_reader_auth(
     items_request: EmbeddedCbor<ItemsRequest>,
     verifier: &IsoMdlVerifier,
 ) -> Result<CoseSign1, VerificationProtocolError> {
-    let algorithm = verifier
-        .auth_fn
-        .get_key_algorithm()
-        .error_while("getting key algorithm")?;
-
     let reader_authentication = ReaderAuthentication {
         session_transcript,
         items_request,
@@ -191,7 +184,10 @@ pub(super) async fn prepare_reader_auth(
 
     let protected_headers = HeaderBuilder::new()
         .algorithm(
-            build_algorithm_header_value(algorithm).error_while("creating algorithm header")?,
+            verifier
+                .auth_fn
+                .cose_alg()
+                .error_while("getting COSE alg")?,
         )
         .build();
 

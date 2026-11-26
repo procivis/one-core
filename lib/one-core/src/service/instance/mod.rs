@@ -10,7 +10,6 @@ use crate::proto::trust_collection::TrustCollectionManager;
 use crate::proto::verifier_provider_client::VerifierProviderClient;
 use crate::proto::wallet_instance::HolderWalletUnitProto;
 use crate::proto::wallet_provider_client::WalletProviderClient;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::repository::history_repository::HistoryRepository;
 use crate::repository::instance_repository::InstanceRepository;
@@ -31,7 +30,6 @@ pub struct InstanceService {
     instance_repository: Arc<dyn InstanceRepository>,
     history_repository: Arc<dyn HistoryRepository>,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     wallet_provider_client: Arc<dyn WalletProviderClient>,
     verifier_provider_client: Arc<dyn VerifierProviderClient>,
     wallet_unit_proto: Arc<dyn HolderWalletUnitProto>,
@@ -53,7 +51,6 @@ impl InstanceService {
         history_repository: Arc<dyn HistoryRepository>,
         key_repository: Arc<dyn KeyRepository>,
         key_provider: Arc<dyn KeyProvider>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
         wallet_provider_client: Arc<dyn WalletProviderClient>,
         verifier_provider_client: Arc<dyn VerifierProviderClient>,
         wallet_unit_proto: Arc<dyn HolderWalletUnitProto>,
@@ -72,7 +69,6 @@ impl InstanceService {
             wallet_unit_proto,
             key_provider,
             key_repository,
-            key_algorithm_provider,
             os_info_provider,
             trust_collection_manager,
             organisation_repository,

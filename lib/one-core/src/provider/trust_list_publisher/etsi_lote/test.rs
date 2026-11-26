@@ -21,8 +21,6 @@ use crate::model::relation::RelatedVec;
 use crate::proto::jwt::Jwt;
 use crate::proto::xades::MockXAdESProto;
 use crate::provider::credential_formatter::model::MockSignatureProvider;
-use crate::provider::key_algorithm::ecdsa::Ecdsa;
-use crate::provider::key_algorithm::provider::MockKeyAlgorithmProvider;
 use crate::provider::key_storage::provider::MockKeyProvider;
 use crate::repository::error::{DataLayerError, EntityKind};
 use crate::repository::organisation_repository::MockOrganisationRepository;
@@ -100,13 +98,7 @@ fn generate_self_signed_pem() -> String {
     params.self_signed(&key_pair).unwrap().pem()
 }
 
-fn make_signing_mocks() -> (
-    MockKeyProvider,
-    MockKeyAlgorithmProvider,
-    Key,
-    Certificate,
-    Vec<u8>,
-) {
+fn make_signing_mocks() -> (MockKeyProvider, Key, Certificate, Vec<u8>) {
     let (private_key, public_key) = P256Signer::generate_key_pair().unwrap();
     let private_bytes: Vec<u8> = private_key.expose_secret().to_vec();
     let pem = generate_self_signed_pem();
@@ -122,17 +114,11 @@ fn make_signing_mocks() -> (
     };
     let certificate = dummy_certificate(pem);
 
-    let ecdsa: Arc<dyn crate::provider::key_algorithm::KeyAlgorithm> = Arc::new(Ecdsa);
-    let mut key_algorithm_provider = MockKeyAlgorithmProvider::new();
-    key_algorithm_provider
-        .expect_key_algorithm_from_type()
-        .returning(move |_| Ok(ecdsa.clone()));
-
     let pub_key = public_key.clone();
     let mut key_provider = MockKeyProvider::new();
     key_provider
         .expect_get_signature_provider()
-        .returning(move |_, _, _| {
+        .returning(move |_, _| {
             let pk = pub_key.clone();
             let sk = private_bytes.clone();
             let mut mock = MockSignatureProvider::new();
@@ -145,13 +131,7 @@ fn make_signing_mocks() -> (
             Ok(Box::new(mock))
         });
 
-    (
-        key_provider,
-        key_algorithm_provider,
-        key,
-        certificate,
-        public_key,
-    )
+    (key_provider, key, certificate, public_key)
 }
 
 struct MockRepos {
@@ -298,7 +278,6 @@ fn decode_jws_payload(jws_bytes: &[u8]) -> LoTEPayload {
 
 fn make_publisher(
     key_provider: MockKeyProvider,
-    key_algorithm_provider: MockKeyAlgorithmProvider,
     pub_repo: MockTrustListPublicationRepository,
     entry_repo: MockTrustEntryRepository,
     xades_proto: MockXAdESProto,
@@ -310,7 +289,6 @@ fn make_publisher(
             content_type: LoteContentType::Jwt,
         },
         key_provider: Arc::new(key_provider),
-        key_algorithm_provider: Arc::new(key_algorithm_provider),
         xades_proto: Arc::new(xades_proto),
         trust_list_publication_repository: Arc::new(pub_repo),
         trust_entry_repository: Arc::new(entry_repo),
@@ -442,7 +420,7 @@ fn test_parse_and_verify_sprind_lote() {
 
 #[tokio::test]
 async fn test_format_trust_list_empty_list() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let pub_metadata = serde_json::to_vec(&sample_list_params()).unwrap();
     let publication = TrustListPublication {
@@ -453,7 +431,6 @@ async fn test_format_trust_list_empty_list() {
 
     let publisher = make_publisher(
         key_provider,
-        key_algorithm_provider,
         MockTrustListPublicationRepository::new(),
         MockTrustEntryRepository::new(),
         MockXAdESProto::new(),
@@ -470,7 +447,7 @@ async fn test_format_trust_list_empty_list() {
 
 #[tokio::test]
 async fn test_format_trust_list_with_entry() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let pub_metadata = serde_json::to_vec(&sample_list_params()).unwrap();
     let mut publication = TrustListPublication {
@@ -492,7 +469,6 @@ async fn test_format_trust_list_with_entry() {
 
     let publisher = make_publisher(
         key_provider,
-        key_algorithm_provider,
         MockTrustListPublicationRepository::new(),
         MockTrustEntryRepository::new(),
         MockXAdESProto::new(),
@@ -536,7 +512,6 @@ async fn test_create_trust_list_rejects_identifier_without_certificate() {
 
     let publisher = make_publisher(
         MockKeyProvider::new(),
-        MockKeyAlgorithmProvider::new(),
         MockTrustListPublicationRepository::new(),
         MockTrustEntryRepository::new(),
         MockXAdESProto::new(),
@@ -563,7 +538,7 @@ async fn test_create_trust_list_rejects_identifier_without_certificate() {
 
 #[tokio::test]
 async fn test_lifecycle_create_add_update_remove() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let mut cert_with_key = certificate.clone();
     cert_with_key.key = Some(key.clone().into());
@@ -579,13 +554,7 @@ async fn test_lifecycle_create_add_update_remove() {
     let repos = make_stateful_repos(key.clone(), certificate.clone());
     let xades_proto = MockXAdESProto::new();
 
-    let publisher = make_publisher(
-        key_provider,
-        key_algorithm_provider,
-        repos.pub_repo,
-        repos.entry_repo,
-        xades_proto,
-    );
+    let publisher = make_publisher(key_provider, repos.pub_repo, repos.entry_repo, xades_proto);
 
     publisher
         .create_trust_list(CreateTrustListRequest {
@@ -683,8 +652,7 @@ async fn test_lifecycle_create_add_update_remove() {
 
 #[tokio::test]
 async fn test_add_entry_includes_certificate_in_digital_identity() {
-    let (key_provider, key_algorithm_provider, key, signing_cert, _public_key) =
-        make_signing_mocks();
+    let (key_provider, key, signing_cert, _public_key) = make_signing_mocks();
 
     let entity_pem = generate_self_signed_pem();
     let entity_cert = dummy_certificate(entity_pem);
@@ -735,13 +703,7 @@ async fn test_add_entry_includes_certificate_in_digital_identity() {
 
     let xades_proto = MockXAdESProto::new();
 
-    let publisher = make_publisher(
-        key_provider,
-        key_algorithm_provider,
-        pub_repo,
-        entry_repo,
-        xades_proto,
-    );
+    let publisher = make_publisher(key_provider, pub_repo, entry_repo, xades_proto);
 
     publisher
         .add_entry(&publication, &identifier_for_add_entry, None)
@@ -919,7 +881,7 @@ async fn test_format_trust_list_omits_identifiers_without_eligible_certificates(
     #[values(LoteContentType::Jwt, LoteContentType::Xml)] content_type: LoteContentType,
     #[values(false, true)] include_eligible: bool,
 ) {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
     let publication = TrustListPublication {
         key: Some(key.into()),
         certificate: Some(certificate.into()),
@@ -972,7 +934,6 @@ async fn test_format_trust_list_omits_identifiers_without_eligible_certificates(
     }
     let mut publisher = make_publisher(
         key_provider,
-        key_algorithm_provider,
         MockTrustListPublicationRepository::new(),
         MockTrustEntryRepository::new(),
         xades_proto,
@@ -1006,7 +967,7 @@ async fn test_format_trust_list_omits_identifiers_without_eligible_certificates(
 
 #[tokio::test]
 async fn test_create_trust_list_with_params_enriches_scheme_info() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let mut cert_with_key = certificate.clone();
     cert_with_key.key = Some(key.clone().into());
@@ -1021,13 +982,7 @@ async fn test_create_trust_list_with_params_enriches_scheme_info() {
     let repos = make_stateful_repos(key.clone(), certificate.clone());
     let xades_proto = MockXAdESProto::new();
 
-    let publisher = make_publisher(
-        key_provider,
-        key_algorithm_provider,
-        repos.pub_repo,
-        repos.entry_repo,
-        xades_proto,
-    );
+    let publisher = make_publisher(key_provider, repos.pub_repo, repos.entry_repo, xades_proto);
 
     let params = json!({
         "schemeOperatorName": [{"lang": "de", "value": "Betreiber GmbH"}],
@@ -1085,7 +1040,7 @@ async fn test_create_trust_list_with_params_enriches_scheme_info() {
 
 #[tokio::test]
 async fn test_get_content_returns_fresh_content() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let mut cert_with_key = certificate.clone();
     cert_with_key.key = Some(key.clone().into());
@@ -1101,13 +1056,7 @@ async fn test_get_content_returns_fresh_content() {
 
     let xades_proto = MockXAdESProto::new();
 
-    let publisher = make_publisher(
-        key_provider,
-        key_algorithm_provider,
-        repos.pub_repo,
-        repos.entry_repo,
-        xades_proto,
-    );
+    let publisher = make_publisher(key_provider, repos.pub_repo, repos.entry_repo, xades_proto);
 
     publisher
         .create_trust_list(CreateTrustListRequest {
@@ -1149,7 +1098,7 @@ async fn test_get_content_returns_fresh_content() {
 
 #[tokio::test]
 async fn test_get_content_resigns_stale_content() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let mut cert_with_key = certificate.clone();
     cert_with_key.key = Some(key.clone().into());
@@ -1163,13 +1112,7 @@ async fn test_get_content_resigns_stale_content() {
     let repos = make_stateful_repos(key.clone(), certificate.clone());
     let xades_proto = MockXAdESProto::new();
 
-    let publisher = make_publisher(
-        key_provider,
-        key_algorithm_provider,
-        repos.pub_repo,
-        repos.entry_repo,
-        xades_proto,
-    );
+    let publisher = make_publisher(key_provider, repos.pub_repo, repos.entry_repo, xades_proto);
 
     publisher
         .create_trust_list(CreateTrustListRequest {
@@ -1220,7 +1163,7 @@ async fn test_get_content_resigns_stale_content() {
 
 #[tokio::test]
 async fn test_regenerate_content_resigns_fresh_content() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let mut cert_with_key = certificate.clone();
     cert_with_key.key = Some(key.clone().into());
@@ -1234,13 +1177,7 @@ async fn test_regenerate_content_resigns_fresh_content() {
     let repos = make_stateful_repos(key.clone(), certificate.clone());
     let xades_proto = MockXAdESProto::new();
 
-    let publisher = make_publisher(
-        key_provider,
-        key_algorithm_provider,
-        repos.pub_repo,
-        repos.entry_repo,
-        xades_proto,
-    );
+    let publisher = make_publisher(key_provider, repos.pub_repo, repos.entry_repo, xades_proto);
 
     publisher
         .create_trust_list(CreateTrustListRequest {
@@ -1284,7 +1221,7 @@ async fn test_regenerate_content_resigns_fresh_content() {
 
 #[tokio::test]
 async fn test_format_trust_list_xml_empty_list() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let pub_metadata = serde_json::to_vec(&sample_list_params()).unwrap();
     let publication = TrustListPublication {
@@ -1300,7 +1237,6 @@ async fn test_format_trust_list_xml_empty_list() {
             content_type: LoteContentType::Xml,
         },
         key_provider: Arc::new(key_provider),
-        key_algorithm_provider: Arc::new(key_algorithm_provider),
         xades_proto: {
             let mut mock = MockXAdESProto::new();
             mock.expect_create_enveloped_signature()
@@ -1331,7 +1267,7 @@ async fn test_format_trust_list_xml_empty_list() {
 
 #[tokio::test]
 async fn test_format_trust_list_xml_with_entry() {
-    let (key_provider, key_algorithm_provider, key, certificate, _) = make_signing_mocks();
+    let (key_provider, key, certificate, _) = make_signing_mocks();
 
     let pub_metadata = serde_json::to_vec(&sample_list_params()).unwrap();
     let publication = TrustListPublication {
@@ -1357,7 +1293,6 @@ async fn test_format_trust_list_xml_with_entry() {
             content_type: LoteContentType::Xml,
         },
         key_provider: Arc::new(key_provider),
-        key_algorithm_provider: Arc::new(key_algorithm_provider),
         xades_proto: {
             let mut mock = MockXAdESProto::new();
             mock.expect_create_enveloped_signature()

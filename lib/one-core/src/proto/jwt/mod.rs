@@ -362,6 +362,8 @@ impl<T, H> DecomposedJwt<T, H> {
 pub enum TokenError {
     #[error("Unknown JOSE algorithm `{0}`")]
     MissingJOSEAlgorithm(String),
+    #[error("Unknown COSE algorithm `{0}`")]
+    MissingCOSEAlgorithm(String),
     #[error("Validation failed: `{0}`")]
     ValidationFailed(String),
 
@@ -381,6 +383,7 @@ impl ErrorCodeMixin for TokenError {
             | Self::ValidationFailed(_)
             | Self::SerializationError(_)
             | Self::EncodingError(_) => ErrorCode::BR_0355,
+            Self::MissingCOSEAlgorithm(_) => ErrorCode::BR_0432,
             Self::Nested(nested) => nested.error_code(),
         }
     }

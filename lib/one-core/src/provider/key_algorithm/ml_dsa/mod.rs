@@ -73,23 +73,17 @@ impl KeyAlgorithm for MlDsa {
         }
     }
 
-    fn issuance_jose_alg_id(&self) -> String {
-        "ML-DSA-65".to_owned()
-    }
-
-    fn verification_jose_alg_ids(&self) -> Vec<String> {
-        // invalid values for backward compatibility
+    fn storable_jose_alg_ids(&self) -> Vec<String> {
         vec!["ML-DSA-65".to_string()]
     }
 
-    fn cose_alg_id(&self) -> Option<i64> {
-        // https://www.ietf.org/archive/id/draft-ietf-cose-dilithium-11.html#name-ml-dsa-65
-        Some(iana::Algorithm::ML_DSA_65.to_i64())
+    fn storable_cose_alg_ids(&self) -> Vec<i64> {
+        vec![iana::Algorithm::ML_DSA_65.to_i64()]
     }
 
     fn parse_jwk(&self, key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError> {
         if let PublicJwk::Akp(data) = key {
-            if !self.verification_jose_alg_ids().contains(&data.alg) {
+            if !self.storable_jose_alg_ids().contains(&data.alg) {
                 return Err(KeyAlgorithmError::NotSupported(format!(
                     "key algorithm variant: {}",
                     data.alg
@@ -206,6 +200,14 @@ impl SignaturePublicKeyHandle for MlDsaPublicKeyHandle {
 
     fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
         Err(KeyHandleError::OperationNotSupported)
+    }
+
+    fn jose_alg(&self) -> Result<String, KeyHandleError> {
+        Ok("ML-DSA-65".to_string())
+    }
+
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyHandleError> {
+        Ok(coset::iana::Algorithm::ML_DSA_65)
     }
 }
 

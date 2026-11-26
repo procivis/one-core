@@ -23,7 +23,7 @@ use crate::proto::certificate_validator::{
 use crate::proto::csc::model::SignHashesRequest;
 use crate::proto::csc::{CscClient, CscClientImpl};
 use crate::proto::http_client::HttpClient;
-use crate::provider::key_algorithm::ecdsa::P256PublicKeyHandle;
+use crate::provider::key_algorithm::ecdsa::p256::P256PublicKeyHandle;
 use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
 };

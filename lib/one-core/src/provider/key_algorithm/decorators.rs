@@ -43,16 +43,18 @@ impl<T: Provider + KeyAlgorithm + Display + ?Sized> KeyAlgorithm for DisabledPro
         self.disabled_error()
     }
 
-    fn issuance_jose_alg_id(&self) -> String {
-        self.inner().issuance_jose_alg_id()
+    fn storable_jose_alg_ids(&self) -> Vec<String> {
+        vec![]
     }
-
     fn verification_jose_alg_ids(&self) -> Vec<String> {
         vec![]
     }
 
-    fn cose_alg_id(&self) -> Option<i64> {
-        None
+    fn storable_cose_alg_ids(&self) -> Vec<i64> {
+        vec![]
+    }
+    fn verification_cose_alg_ids(&self) -> Vec<i64> {
+        vec![]
     }
 
     fn parse_jwk(&self, _key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError> {

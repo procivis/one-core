@@ -1,5 +1,4 @@
 use std::assert_matches;
-use std::sync::Arc;
 
 use rcgen::{CertificateParams, KeyPair, KeyUsagePurpose};
 use rstest::rstest;
@@ -13,7 +12,6 @@ use crate::model::revocation_list::{RevocationListEntryState, RevocationListPurp
 use crate::provider::credential_formatter::MockCredentialFormatter;
 use crate::provider::credential_formatter::jwt_formatter::model::TokenStatusListSubject;
 use crate::provider::credential_formatter::model::MockSignatureProvider;
-use crate::provider::key_algorithm::provider::{KeyAlgorithmProvider, MockKeyAlgorithmProvider};
 use crate::provider::key_storage::provider::MockKeyProvider;
 use crate::provider::revocation::token_status_list::util::{
     TokenError, extract_state_from_token, generate_token, get_most_significant_bit_index,
@@ -58,8 +56,8 @@ async fn test_format_status_list_with_deleted_issuer_certificate(
     key_provider
         .expect_get_signature_provider()
         .once()
-        .withf(move |selected, _, _| selected.id == key.id)
-        .returning(|_, _, _| Ok(Box::new(MockSignatureProvider::new())));
+        .withf(move |selected, _| selected.id == key.id)
+        .returning(|_, _| Ok(Box::new(MockSignatureProvider::new())));
     let mut formatter = MockCredentialFormatter::new();
     let certificate_id = certificate.id;
     formatter
@@ -71,8 +69,6 @@ async fn test_format_status_list_with_deleted_issuer_certificate(
                 .is_some_and(|certificate| certificate.id == certificate_id)
         })
         .returning(|_, _, _, _, _, _| Ok(b"status-list".to_vec()));
-    let key_algorithm_provider: Arc<dyn KeyAlgorithmProvider> =
-        Arc::new(MockKeyAlgorithmProvider::new());
 
     let result = format_status_list_credential(
         &RevocationListId::new(),
@@ -80,7 +76,6 @@ async fn test_format_status_list_with_deleted_issuer_certificate(
         Some(&certificate),
         "encoded-list".to_string(),
         &key_provider,
-        &key_algorithm_provider,
         &Some("https://example.com".to_string()),
         &formatter,
         RevocationListPurpose::Revocation,

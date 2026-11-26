@@ -3,9 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use ciborium::cbor;
-use coset::{
-    CborSerializable, HeaderBuilder, ProtectedHeader, RegisteredLabelWithPrivate, SignatureContext,
-};
+use coset::{CborSerializable, HeaderBuilder, ProtectedHeader, SignatureContext};
 use serde::Deserialize;
 use serde_with::{DurationSeconds, serde_as};
 use standardized_types::jwk::PublicJwk;
@@ -17,10 +15,10 @@ use self::model::{
     DeviceAuth, DeviceAuthentication, DeviceNamespaces, DeviceResponse, DeviceSigned, Document,
     dcapi,
 };
+use self::session_transcript::openid4vp_dc_api::OID4VPDcApiHandover;
+use self::session_transcript::openid4vp_final1_0::OID4VPFinal1_0Handover;
 use self::session_transcript::{Handover, SessionTranscript};
-use crate::config::core_config::{
-    FormatType, KeyAlgorithmType, TransportType, VerificationProtocolType,
-};
+use crate::config::core_config::{FormatType, TransportType, VerificationProtocolType};
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::pem_chain_into_x5c;
 use crate::mapper::{decode_cbor_base64url, encode_cbor_base64url};
@@ -30,7 +28,7 @@ use crate::proto::http_client::HttpClient;
 use crate::proto::jwt::TokenError;
 use crate::provider::credential_formatter::error::FormatterError;
 use crate::provider::credential_formatter::mdoc_formatter::util::{
-    Bstr, EmbeddedCbor, IssuerSigned, build_algorithm_header_value,
+    Bstr, EmbeddedCbor, IssuerSigned, extract_algorithm_from_header,
     extract_certificate_from_x5chain_header, try_extract_holder_public_key,
     try_extract_mobile_security_object,
 };
@@ -44,8 +42,6 @@ use crate::provider::presentation_formatter::model::{
     CredentialToPresent, ExtractPresentationCtx, ExtractedPresentation, FormatPresentationCtx,
     FormattedPresentation, PresentedTransactionData,
 };
-use crate::provider::presentation_formatter::mso_mdoc::session_transcript::openid4vp_dc_api::OID4VPDcApiHandover;
-use crate::provider::presentation_formatter::mso_mdoc::session_transcript::openid4vp_final1_0::OID4VPFinal1_0Handover;
 use crate::provider::transaction_data::processed_transaction_data::ProcessedTransactionData;
 
 pub(crate) mod model;
@@ -140,13 +136,9 @@ impl PresentationFormatter for MsoMdocPresentationFormatter {
             let issuer_signed: IssuerSigned = decode_cbor_base64url(&token)?;
             let mso = try_extract_mobile_security_object(&issuer_signed.issuer_auth)?;
             let doc_type = mso.doc_type;
-            let algorithm = holder_binding_fn
-                .get_key_algorithm()
-                .map_err(|key_type| FormatterError::CouldNotFormat(format!("Failed mapping algorithm `{key_type}` to name compatible with allowed COSE Algorithms")))?;
 
             let device_signed = try_build_device_signed(
                 &*holder_binding_fn,
-                algorithm,
                 &doc_type,
                 &session_transcript,
                 transaction_data.clone(),
@@ -406,9 +398,8 @@ pub(crate) async fn try_verify_cose_sign1(
         cose_sign1.payload.as_ref().unwrap_or(&vec![]),
     );
 
-    let algorithm = extract_algorithm_from_header(cose_sign1).ok_or_else(|| {
-        FormatterError::CouldNotVerify("CoseSign1 is missing algorithm information".to_owned())
-    })?;
+    let algorithm =
+        extract_algorithm_from_header(cose_sign1).error_while("extracting algorithm header")?;
 
     let params = PublicKeySource::X5c { x5c: chain };
     Ok(verifier
@@ -443,23 +434,6 @@ async fn try_verify_device_signed(
     .error_while("verifying DeviceSigned")?)
 }
 
-fn extract_algorithm_from_header(cose_sign1: &coset::CoseSign1) -> Option<KeyAlgorithmType> {
-    use coset::iana::Algorithm;
-
-    if let Some(RegisteredLabelWithPrivate::Assigned(algorithm)) = &cose_sign1.protected.header.alg
-    {
-        match algorithm {
-            Algorithm::ES256 | Algorithm::ESP256 | Algorithm::ES384 | Algorithm::ESP384 => {
-                Some(KeyAlgorithmType::Ecdsa)
-            }
-            Algorithm::EdDSA | Algorithm::Ed25519 => Some(KeyAlgorithmType::Eddsa),
-            _ => None,
-        }
-    } else {
-        None
-    }
-}
-
 async fn try_verify_detached_signature_with_provider(
     device_signature: &coset::CoseSign1,
     payload: &[u8],
@@ -475,9 +449,7 @@ async fn try_verify_detached_signature_with_provider(
         payload,
     );
 
-    let algorithm = extract_algorithm_from_header(device_signature).ok_or(
-        TokenError::MissingJOSEAlgorithm("Missing or invalid signature algorithm".to_string()),
-    )?;
+    let algorithm = extract_algorithm_from_header(device_signature)?;
 
     let signature = &device_signature.signature;
 
@@ -491,7 +463,6 @@ async fn try_verify_detached_signature_with_provider(
 
 async fn try_build_device_signed(
     auth_fn: &dyn SignatureProvider,
-    algorithm: KeyAlgorithmType,
     doctype: &str,
     session_transcript_bytes: &[u8],
     device_namespaces: Option<DeviceNamespaces>,
@@ -508,7 +479,7 @@ async fn try_build_device_signed(
     let device_auth_bytes = EmbeddedCbor::new(device_auth)?.into_bytes();
 
     let protected_headers = HeaderBuilder::new()
-        .algorithm(build_algorithm_header_value(algorithm)?)
+        .algorithm(auth_fn.cose_alg().error_while("getting COSE alg")?)
         .build();
 
     let cose_sign1 = CoseSign1Builder::new()

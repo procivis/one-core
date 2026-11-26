@@ -415,7 +415,6 @@ impl BitstringStatusList {
                 .error_while("generating bitstring")?,
             purpose,
             &*self.key_provider,
-            &self.key_algorithm_provider,
             &self.core_base_url,
             &*self.get_formatter_for_issuance(issuer_identifier).await?,
         )
@@ -489,7 +488,6 @@ impl BitstringStatusList {
             encoded_list,
             purpose,
             &*self.key_provider,
-            &self.key_algorithm_provider,
             &self.core_base_url,
             &*self.get_formatter_for_issuance(issuer_identifier).await?,
         )
@@ -593,14 +591,12 @@ impl BitstringStatusList {
     }
 }
 
-#[expect(clippy::too_many_arguments)]
 pub(crate) async fn format_status_list_credential(
     revocation_list_id: &RevocationListId,
     issuer_identifier: &Identifier,
     encoded_list: String,
     purpose: RevocationListPurpose,
     key_provider: &dyn KeyProvider,
-    key_algorithm_provider: &Arc<dyn KeyAlgorithmProvider>,
     core_base_url: &Option<String>,
     formatter: &dyn CredentialFormatter,
 ) -> Result<Vec<u8>, RevocationError> {
@@ -631,8 +627,7 @@ pub(crate) async fn format_status_list_credential(
         None
     };
 
-    let auth_fn =
-        key_provider.get_signature_provider(key, key_id, key_algorithm_provider.clone())?;
+    let auth_fn = key_provider.get_signature_provider(key, key_id)?;
 
     let status_list = formatter
         .format_status_list(

@@ -14,7 +14,6 @@ use crate::model::did::KeyRole;
 use crate::proto::jwt::Jwt;
 use crate::proto::jwt::model::JWTPayload;
 use crate::provider::did_method::provider::DidMethodProvider;
-use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::revocation::RevocationMethod;
 use crate::provider::signer::Signer;
@@ -54,7 +53,6 @@ pub(crate) struct SwiyuProofOfPossessionSigner {
     config_name: SignerId,
     params: Params,
     key_provider: Arc<dyn KeyProvider>,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     did_method_provider: Arc<dyn DidMethodProvider>,
 }
 
@@ -63,14 +61,12 @@ impl SwiyuProofOfPossessionSigner {
         config_name: SignerId,
         params: Params,
         key_provider: Arc<dyn KeyProvider>,
-        key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
         did_method_provider: Arc<dyn DidMethodProvider>,
     ) -> Self {
         Self {
             config_name,
             params,
             key_provider,
-            key_algorithm_provider,
             did_method_provider,
         }
     }
@@ -131,19 +127,13 @@ impl Signer for SwiyuProofOfPossessionSigner {
 
         let issuer = did.did.to_string();
         let key_id = did.verification_method_id(&key);
-        let key_algorithm = self
-            .key_algorithm_provider
-            .key_algorithm_from_key(&key.key)
-            .error_while("getting key algorithm")?;
-        let auth_fn = self.key_provider.get_signature_provider(
-            &key.key,
-            Some(key_id.clone()),
-            self.key_algorithm_provider.clone(),
-        )?;
+        let auth_fn = self
+            .key_provider
+            .get_signature_provider(&key.key, Some(key_id.clone()))?;
 
         let jwt = ProofOfPossession::new(
             JWT_TYPE.to_owned(),
-            key_algorithm.issuance_jose_alg_id(),
+            auth_fn.jose_alg().error_while("getting JOSE alg")?,
             Some(key_id),
             None,
             JWTPayload {

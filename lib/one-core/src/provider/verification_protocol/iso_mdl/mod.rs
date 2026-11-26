@@ -491,7 +491,6 @@ impl VerificationProtocol for IsoMdl {
         let auth_fn = self.key_provider.get_signature_provider(
             &credential_presentation.key,
             credential_presentation.jwk_key_id.to_owned(),
-            self.key_algorithm_provider.clone(),
         )?;
 
         let presentation_schema_format = &credential_presentation.credential_format.format;
@@ -716,11 +715,7 @@ impl VerificationProtocol for IsoMdl {
                     identifier: identifier.as_ref().await?.to_owned(),
                     certificate: certificate.as_ref().await?.to_owned(),
                     key: key.to_owned(),
-                    auth_fn: self.key_provider.get_signature_provider(
-                        &key,
-                        None,
-                        self.key_algorithm_provider.clone(),
-                    )?,
+                    auth_fn: self.key_provider.get_signature_provider(&key, None)?,
                 })
             }
             _ => None,

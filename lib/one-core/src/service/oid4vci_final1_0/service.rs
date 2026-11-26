@@ -47,9 +47,7 @@ use super::validator::{
 use crate::clock::now_utc;
 use crate::config::ConfigValidationError;
 use crate::config::core_config::{BlobStorageType, FormatType, IssuanceProtocolType};
-use crate::error::{
-    ContextWithErrorCode, ErrorCode, ErrorCodeMixin, ErrorCodeMixinExt, NestedError,
-};
+use crate::error::{ContextWithErrorCode, ErrorCode, ErrorCodeMixin, ErrorCodeMixinExt};
 use crate::model::blob::{Blob, BlobType, UpdateBlobRequest};
 use crate::model::common::{LockType, SortDirection};
 use crate::model::credential::{
@@ -326,17 +324,14 @@ impl OID4VCIFinal1_0Service {
         let Some(dpop_params) = &params.dpop else {
             return Ok(None);
         };
-        let dpop_signing_algs = dpop_params
-            .signing_algorithms
-            .iter()
-            .map(|alg| {
-                let key_algorithm = self.key_algorithm_provider.key_algorithm_from_type(*alg)?;
-                key_algorithm.ensure_enabled()?;
-                Ok::<_, NestedError>(key_algorithm.issuance_jose_alg_id())
-            })
-            .collect::<Result<_, _>>()
-            .error_while("collecting supported DPoP singing algorithms")?;
-        Ok(Some(dpop_signing_algs))
+
+        let mut dpop_signing_algs = HashSet::new();
+        for alg in &dpop_params.signing_algorithms {
+            let key_algorithm = self.key_algorithm_provider.key_algorithm_from_type(*alg)?;
+            key_algorithm.ensure_enabled()?;
+            dpop_signing_algs.extend(key_algorithm.verification_jose_alg_ids());
+        }
+        Ok(Some(dpop_signing_algs.into_iter().collect()))
     }
 
     pub async fn get_credential_offer(

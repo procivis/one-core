@@ -47,14 +47,28 @@ impl P384Signer {
             ));
         };
 
-        if !compressed {
-            return Ok(uncompressed_point.to_vec());
+        let (x, y) = coordinates.split_at(COORDINATE_LEN);
+        Ok(encode_point(x, y, compressed))
+    }
+
+    /// Builds a SEC1-encoded public point from big-endian affine coordinates (e.g. JWK `x` and `y`).
+    pub fn parse_public_key_coordinates(
+        x: &[u8],
+        y: &[u8],
+        compressed: bool,
+    ) -> Result<Vec<u8>, SignerError> {
+        if x.len() != COORDINATE_LEN || y.len() != COORDINATE_LEN {
+            return Err(SignerError::CouldNotExtractPublicKey(format!(
+                "invalid coordinate length: x: {}, y: {}",
+                x.len(),
+                y.len()
+            )));
         }
 
-        let (x, y) = coordinates.split_at(COORDINATE_LEN);
-        let y_is_odd = y.last().is_some_and(|byte| byte & 1 == 1);
-        let tag = if y_is_odd { 0x03 } else { 0x02 };
-        Ok([&[tag], x].concat())
+        // validates that the point lies on the curve
+        parse_public_key(&encode_point(x, y, false))?;
+
+        Ok(encode_point(x, y, compressed))
     }
 
     /// Verifies an ECDSA P-384 SHA-384 signature (JOSE `ES384`) in the fixed-length `r || s` format.
@@ -71,6 +85,17 @@ fn parse_public_key(public_key: &[u8]) -> Result<ParsedPublicKey, SignerError> {
         .map_err(|err| SignerError::CouldNotExtractPublicKey(err.to_string()))
 }
 
+/// SEC1-encodes a point from its affine coordinates, each `COORDINATE_LEN` bytes long.
+fn encode_point(x: &[u8], y: &[u8], compressed: bool) -> Vec<u8> {
+    if !compressed {
+        return [&[0x04], x, y].concat();
+    }
+
+    let y_is_odd = y.last().is_some_and(|byte| byte & 1 == 1);
+    let tag = if y_is_odd { 0x03 } else { 0x02 };
+    [&[tag], x].concat()
+}
+
 #[cfg(test)]
 mod test {
     use aws_lc_rs::rand::SystemRandom;
@@ -78,6 +103,7 @@ mod test {
         ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED_SIGNING, EcdsaKeyPair,
         KeyPair as _,
     };
+    use rstest::rstest;
     use similar_asserts::assert_eq;
 
     use super::*;
@@ -163,6 +189,40 @@ mod test {
         let p256_key_pair = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
         let p256_public_key_der = p256_key_pair.public_key().as_der().unwrap();
         assert!(P384Signer::parse_public_key_from_der(p256_public_key_der.as_ref(), true).is_err());
+    }
+
+    #[rstest]
+    #[case::compressed(true)]
+    #[case::uncompressed(false)]
+    #[test]
+    fn parse_public_key_coordinates_matches_der(#[case] compressed: bool) {
+        let (key_pair, public_key_der) = generate_key_pair();
+        let (x, y) = key_pair.public_key().as_ref()[1..].split_at(COORDINATE_LEN);
+
+        assert_eq!(
+            P384Signer::parse_public_key_coordinates(x, y, compressed).unwrap(),
+            P384Signer::parse_public_key_from_der(&public_key_der, compressed).unwrap()
+        );
+    }
+
+    #[test]
+    fn parse_public_key_coordinates_rejects_invalid_input() {
+        let (key_pair, _) = generate_key_pair();
+        let coordinates = &key_pair.public_key().as_ref()[1..];
+        let (x, y) = coordinates.split_at(COORDINATE_LEN);
+
+        // combined length is correct, but the split between x and y is not
+        let (short_x, long_y) = coordinates.split_at(COORDINATE_LEN - 1);
+        assert!(P384Signer::parse_public_key_coordinates(short_x, long_y, true).is_err());
+        // empty coordinates
+        assert!(P384Signer::parse_public_key_coordinates(&[], &[], true).is_err());
+        // point not on the curve
+        let mut off_curve_y = y.to_vec();
+        off_curve_y[COORDINATE_LEN - 1] ^= 1;
+        assert!(matches!(
+            P384Signer::parse_public_key_coordinates(x, &off_curve_y, true),
+            Err(SignerError::CouldNotExtractPublicKey(_))
+        ));
     }
 
     #[test]

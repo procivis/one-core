@@ -34,12 +34,7 @@ proc-macros.workspace = true
 prometheus = { version = "0.14", default-features = false, features = ["process"] }
 reqwest.workspace = true
 secrecy.workspace = true
-sentry = { version = "0.49", default-features = false, features = [
-    "backtrace",
-    "panic",
-    "reqwest",
-    "tracing",
-] }
+sentry = { version = "0.49", default-features = false, features = ["backtrace", "panic", "reqwest", "tracing"] }
 serde.workspace = true
 serde_json.workspace = true
 serde_qs.workspace = true
@@ -77,6 +72,7 @@ asn1-rs.workspace          = true
 assert2.workspace          = true
 async-trait.workspace      = true
 ciborium.workspace         = true
+coset.workspace            = true
 flate2.workspace           = true
 hex.workspace              = true
 hex-literal.workspace      = true

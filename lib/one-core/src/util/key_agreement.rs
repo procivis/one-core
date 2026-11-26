@@ -1,7 +1,7 @@
 //! Selection of the keys an identifier can use for ECDH-ES key agreement.
 
 use shared_types::KeyId;
-use standardized_types::jwk::{JwkUse, PublicJwk};
+use standardized_types::jwk::PublicJwk;
 
 use crate::error::{ContextWithErrorCode, NestedError};
 use crate::model::did::KeyRole;
@@ -71,7 +71,6 @@ pub(crate) async fn key_agreement_keys(
             .public()
             .as_jwk()
             .error_while("creating key agreement JWK")?;
-        jwk.set_use(JwkUse::Encryption);
         jwk.set_kid(key.id.to_string());
 
         result.push(KeyAgreementKey {

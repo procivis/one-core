@@ -402,7 +402,6 @@ impl VerificationProtocol for OpenID4VPProximityDraft00 {
         let params = CreatePresentationParams {
             credential_presentations,
             presentation_formatter_provider: &*self.presentation_formatter_provider,
-            key_algorithm_provider: self.key_algorithm_provider.clone(),
             key_provider: &*self.key_provider,
             config: self.config.clone(),
             // Will be filled in later using holder transport
@@ -454,7 +453,6 @@ impl VerificationProtocol for OpenID4VPProximityDraft00 {
                 config: self.config.as_ref(),
                 formatter_provider: &*self.credential_formatter_provider,
                 key_provider: &*self.key_provider,
-                key_algorithm_provider: self.key_algorithm_provider.clone(),
             })
             .await?;
 
@@ -834,7 +832,6 @@ pub(super) struct CreatePresentationParams<'a> {
     nonce: &'a str,
 
     presentation_formatter_provider: &'a dyn PresentationFormatterProvider,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
     key_provider: &'a dyn KeyProvider,
 
     config: Arc<CoreConfig>,
@@ -864,7 +861,6 @@ pub(super) async fn create_presentation(
         let auth_fn = params.key_provider.get_signature_provider(
             &credential_presentation.key,
             credential_presentation.jwk_key_id.to_owned(),
-            params.key_algorithm_provider.clone(),
         )?;
 
         let credentials = CredentialToPresent {
@@ -903,7 +899,6 @@ pub(super) struct ProofShareParams<'a> {
 
     formatter_provider: &'a dyn CredentialFormatterProvider,
     key_provider: &'a dyn KeyProvider,
-    key_algorithm_provider: Arc<dyn KeyAlgorithmProvider>,
 }
 
 async fn prepare_proof_share(
@@ -999,16 +994,12 @@ async fn prepare_proof_share(
         }
     };
 
-    let auth_fn_ble = params.key_provider.get_signature_provider(
-        &verifier_key,
-        verifier_jwk_key_id.clone(),
-        params.key_algorithm_provider.clone(),
-    )?;
-    let auth_fn_mqtt = params.key_provider.get_signature_provider(
-        &verifier_key,
-        verifier_jwk_key_id,
-        params.key_algorithm_provider,
-    )?;
+    let auth_fn_ble = params
+        .key_provider
+        .get_signature_provider(&verifier_key, verifier_jwk_key_id.clone())?;
+    let auth_fn_mqtt = params
+        .key_provider
+        .get_signature_provider(&verifier_key, verifier_jwk_key_id)?;
 
     Ok((dcql_query, verifier, auth_fn_ble, auth_fn_mqtt))
 }

@@ -405,8 +405,7 @@ pub(crate) async fn format_authorization_request_client_id_scheme_verifier_attes
     .await
     .error_while("creating attestation JWT")?;
 
-    let auth_fn =
-        key_provider.get_signature_provider(&verifier_key, None, key_algorithm_provider.clone())?;
+    let auth_fn = key_provider.get_signature_provider(&verifier_key, None)?;
 
     let request_jwt = Jwt {
         header: JWTHeader {
@@ -580,17 +579,13 @@ async fn get_jwt_signer(
 ) -> Result<JWTSigner, VerificationProtocolError> {
     let verifier_key = proof.verifier_key.as_required_ref().await?.to_owned();
 
-    let auth_fn = key_provider.get_signature_provider(
-        &verifier_key,
-        None,
-        key_algorithm_provider.to_owned(),
-    )?;
+    let auth_fn = key_provider.get_signature_provider(&verifier_key, None)?;
 
     let key_algorithm = key_algorithm_provider
         .key_algorithm_from_key(&verifier_key)
         .error_while("getting key algorithm")?;
 
-    let jose_algorithm = key_algorithm.issuance_jose_alg_id();
+    let jose_algorithm = auth_fn.jose_alg().error_while("getting JOSE alg")?;
     Ok(JWTSigner {
         auth_fn,
         verifier_key,

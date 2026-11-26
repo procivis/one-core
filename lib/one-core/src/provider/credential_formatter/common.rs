@@ -87,6 +87,10 @@ impl<F: Fn(&[u8]) -> Vec<u8> + Send + Sync> SignatureProvider for MockAuth<F> {
         Ok("ES256".to_owned())
     }
 
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+        Ok(coset::iana::Algorithm::ES256)
+    }
+
     fn get_public_key(&self) -> Vec<u8> {
         vec![]
     }

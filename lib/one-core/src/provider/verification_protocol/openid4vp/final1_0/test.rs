@@ -401,8 +401,8 @@ fn setup_key_agreement_mocks(
         let mut key_agreement = MockPublicKeyAgreementHandle::new();
         key_agreement.expect_as_jwk().return_once(move || {
             Ok(jwk_constructor(PublicJwkEc {
-                alg: None,
-                r#use: None,
+                alg: Some("ECDH-ES".into()),
+                r#use: Some(JwkUse::Encryption),
                 kid: None,
                 crv: crv.to_string(),
                 x: "".to_string(),

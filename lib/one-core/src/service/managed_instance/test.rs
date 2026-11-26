@@ -632,6 +632,10 @@ impl SignatureProvider for FakeEcdsaSigner {
         Ok("ES256".to_string())
     }
 
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError> {
+        Ok(coset::iana::Algorithm::ES256)
+    }
+
     fn get_public_key(&self) -> Vec<u8> {
         self.public_key.clone()
     }

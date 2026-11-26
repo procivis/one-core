@@ -6,7 +6,7 @@ use coset::CoseKey;
 use ct_codecs::{Base64UrlSafeNoPadding, Decoder, Encoder};
 use one_crypto::signer::bbs::{BBSSigner, BbsDeriveInput, BbsProofInput};
 use proc_macros::Provider;
-use secrecy::{ExposeSecret, SecretSlice, SecretString};
+use secrecy::{ExposeSecret, SecretSlice};
 use standardized_types::jwk::{JwkUse, PrivateJwk, PublicJwk, PublicJwkEc};
 
 use crate::config::core_config::KeyAlgorithmType;
@@ -73,18 +73,13 @@ impl KeyAlgorithm for BBS {
         }
     }
 
-    fn issuance_jose_alg_id(&self) -> String {
-        // invalid value for backward compatibility
-        "BBS_PLUS".to_owned()
-    }
-
-    fn verification_jose_alg_ids(&self) -> Vec<String> {
+    fn storable_jose_alg_ids(&self) -> Vec<String> {
         // invalid value for backward compatibility
         vec!["BBS_PLUS".to_string()]
     }
 
-    fn cose_alg_id(&self) -> Option<i64> {
-        None
+    fn storable_cose_alg_ids(&self) -> Vec<i64> {
+        vec![]
     }
 
     fn parse_jwk(&self, key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError> {
@@ -186,6 +181,11 @@ impl MultiMessageSignaturePublicKeyHandle for BBSPublicKeyHandle {
         self.public_key.clone()
     }
 
+    fn jose_alg(&self) -> Result<String, KeyHandleError> {
+        // workaround for JWT status list support
+        Ok("BBS_PLUS".to_string())
+    }
+
     fn verify_signature(
         &self,
         header: Vec<u8>,
@@ -242,9 +242,5 @@ impl MultiMessageSignaturePrivateKeyHandle for BBSPrivateKeyHandle {
             &self.private_key,
             &self.public_key,
         )?)
-    }
-
-    fn as_jwk(&self) -> Result<SecretString, KeyHandleError> {
-        Err(KeyHandleError::OperationNotSupported)
     }
 }

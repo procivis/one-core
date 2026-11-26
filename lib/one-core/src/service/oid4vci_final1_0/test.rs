@@ -669,13 +669,13 @@ async fn test_get_issuer_metadata_jwt() {
         .return_once(|| vec!["key".to_string()]);
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::default();
     key_algorithm_provider
-        .expect_supported_verification_jose_alg_ids()
+        .expect_supported_storable_jose_alg_ids()
         .return_once(|| vec!["ES256".to_string()]);
 
     let mut key_algorithm = MockKeyAlgorithm::default();
     key_algorithm
-        .expect_issuance_jose_alg_id()
-        .return_once(|| "ES256".to_string());
+        .expect_storable_jose_alg_ids()
+        .return_once(|| vec!["ES256".to_string()]);
 
     key_algorithm_provider
         .expect_key_algorithm_from_type()
@@ -814,13 +814,13 @@ async fn test_get_issuer_metadata_sd_jwt() {
         .return_once(|| vec!["key".to_string()]);
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::default();
     key_algorithm_provider
-        .expect_supported_verification_jose_alg_ids()
+        .expect_supported_storable_jose_alg_ids()
         .return_once(|| vec!["ES256".to_string()]);
 
     let mut key_algorithm = MockKeyAlgorithm::default();
     key_algorithm
-        .expect_issuance_jose_alg_id()
-        .return_once(|| "ES256".to_string());
+        .expect_storable_jose_alg_ids()
+        .return_once(|| vec!["ES256".to_string()]);
 
     key_algorithm_provider
         .expect_key_algorithm_from_type()
@@ -950,13 +950,13 @@ async fn test_get_issuer_metadata_mdoc() {
         .return_once(|| vec!["key".to_string()]);
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::default();
     key_algorithm_provider
-        .expect_supported_verification_jose_alg_ids()
+        .expect_supported_storable_jose_alg_ids()
         .return_once(|| vec!["ES256".to_string()]);
 
     let mut key_algorithm = MockKeyAlgorithm::default();
     key_algorithm
-        .expect_issuance_jose_alg_id()
-        .return_once(|| "ES256".to_string());
+        .expect_storable_jose_alg_ids()
+        .return_once(|| vec!["ES256".to_string()]);
 
     key_algorithm_provider
         .expect_key_algorithm_from_type()
@@ -1124,13 +1124,13 @@ async fn test_get_issuer_metadata_includes_schema_translations() {
         .return_once(|| vec!["key".to_string()]);
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::default();
     key_algorithm_provider
-        .expect_supported_verification_jose_alg_ids()
+        .expect_supported_storable_jose_alg_ids()
         .return_once(|| vec!["ES256".to_string()]);
 
     let mut key_algorithm = MockKeyAlgorithm::default();
     key_algorithm
-        .expect_issuance_jose_alg_id()
-        .return_once(|| "ES256".to_string());
+        .expect_storable_jose_alg_ids()
+        .return_once(|| vec!["ES256".to_string()]);
 
     key_algorithm_provider
         .expect_key_algorithm_from_type()
@@ -1278,13 +1278,13 @@ async fn test_get_issuer_metadata_includes_claim_translations() {
         .return_once(|| vec!["key".to_string()]);
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::default();
     key_algorithm_provider
-        .expect_supported_verification_jose_alg_ids()
+        .expect_supported_storable_jose_alg_ids()
         .return_once(|| vec!["ES256".to_string()]);
 
     let mut key_algorithm = MockKeyAlgorithm::default();
     key_algorithm
-        .expect_issuance_jose_alg_id()
-        .return_once(|| "ES256".to_string());
+        .expect_storable_jose_alg_ids()
+        .return_once(|| vec!["ES256".to_string()]);
 
     key_algorithm_provider
         .expect_key_algorithm_from_type()

@@ -82,6 +82,7 @@ pub trait SignatureProvider: Send + Sync {
     fn get_key_id(&self) -> Option<String>;
     fn get_key_algorithm(&self) -> Result<KeyAlgorithmType, KeyAlgorithmError>;
     fn jose_alg(&self) -> Result<String, KeyAlgorithmError>;
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyAlgorithmError>;
     fn get_public_key(&self) -> Vec<u8>;
 }
 

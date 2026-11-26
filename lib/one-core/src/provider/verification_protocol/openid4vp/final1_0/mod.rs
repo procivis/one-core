@@ -318,7 +318,6 @@ impl OpenID4VPFinal1_0 {
                 let auth_fn = self.key_provider.get_signature_provider(
                     &credential_presentation.key,
                     credential_presentation.jwk_key_id,
-                    self.key_algorithm_provider.clone(),
                 )?;
                 let mut aggregated_tx_data = None;
                 if !transaction_data.is_empty() {

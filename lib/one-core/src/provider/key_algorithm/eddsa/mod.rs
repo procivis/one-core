@@ -110,16 +110,20 @@ impl KeyAlgorithm for Eddsa {
         }
     }
 
-    fn issuance_jose_alg_id(&self) -> String {
-        "EdDSA".to_owned()
+    fn storable_jose_alg_ids(&self) -> Vec<String> {
+        vec![
+            "EdDSA".to_string(),
+            "Ed25519".to_string(),
+            // for backward compatibility
+            "EDDSA".to_string(),
+        ]
     }
 
-    fn verification_jose_alg_ids(&self) -> Vec<String> {
-        vec!["EdDSA".to_string(), "EDDSA".to_string()]
-    }
-
-    fn cose_alg_id(&self) -> Option<i64> {
-        Some(iana::Algorithm::EdDSA.to_i64())
+    fn storable_cose_alg_ids(&self) -> Vec<i64> {
+        vec![
+            iana::Algorithm::EdDSA.to_i64(),
+            iana::Algorithm::Ed25519.to_i64(),
+        ]
     }
 
     fn parse_jwk(&self, key: &PublicJwk) -> Result<KeyHandle, KeyAlgorithmError> {
@@ -302,6 +306,14 @@ impl SignaturePublicKeyHandle for Ed25519PublicKeyHandle {
                 ciborium::Value::from(self.public_key.to_owned()),
             )
             .build())
+    }
+
+    fn jose_alg(&self) -> Result<String, KeyHandleError> {
+        Ok("EdDSA".to_string())
+    }
+
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyHandleError> {
+        Ok(coset::iana::Algorithm::EdDSA)
     }
 }
 

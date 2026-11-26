@@ -1,19 +1,31 @@
+use std::sync::Arc;
+
 use coset::CoseKey;
 use one_crypto::signer::p384::P384Signer;
 use standardized_types::jwk::PublicJwk;
 
 use crate::provider::key_algorithm::error::KeyAlgorithmError;
-use crate::provider::key_algorithm::key::{KeyHandleError, SignaturePublicKeyHandle};
+use crate::provider::key_algorithm::key::{
+    KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePublicKeyHandle,
+};
 
 pub(super) struct P384PublicKeyHandle {
     public_key: Vec<u8>,
 }
 
 impl P384PublicKeyHandle {
+    pub(super) fn new(public_key: Vec<u8>) -> Self {
+        Self { public_key }
+    }
+
     pub(super) fn from_der(public_key_der: &[u8]) -> Result<Self, KeyAlgorithmError> {
         Ok(Self {
             public_key: P384Signer::parse_public_key_from_der(public_key_der, true)?,
         })
+    }
+
+    pub(super) fn into_key_handle(self) -> KeyHandle {
+        KeyHandle::SignatureOnly(SignatureKeyHandle::PublicKeyOnly(Arc::new(self)))
     }
 }
 
@@ -41,5 +53,13 @@ impl SignaturePublicKeyHandle for P384PublicKeyHandle {
 
     fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
         Err(KeyHandleError::OperationNotSupported)
+    }
+
+    fn jose_alg(&self) -> Result<String, KeyHandleError> {
+        Ok("ES384".to_string())
+    }
+
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyHandleError> {
+        Ok(coset::iana::Algorithm::ES384)
     }
 }

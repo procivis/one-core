@@ -18,7 +18,7 @@ bon.workspace                = true
 bs58.workspace               = true
 ciborium.workspace           = true
 convert_case                 = { version = "0.10" }
-coset                        = { version = "0.4", features = ["std"] }
+coset.workspace              = true
 crc                          = { version = "3.3" }
 ct-codecs.workspace          = true
 dashmap                      = "6.1.0"

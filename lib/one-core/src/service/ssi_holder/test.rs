@@ -1502,7 +1502,7 @@ async fn test_continue_issuance() {
 
     let mut key_algorithm_provider = MockKeyAlgorithmProvider::new();
     key_algorithm_provider
-        .expect_supported_verification_jose_alg_ids()
+        .expect_supported_storable_jose_alg_ids()
         .return_once(Vec::new);
 
     let mut credential_repository = MockCredentialRepository::new();

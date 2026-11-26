@@ -154,6 +154,14 @@ impl SignaturePublicKeyHandle for RemoteSecureElementKeyHandle {
             )
             .build())
     }
+
+    fn jose_alg(&self) -> Result<String, KeyHandleError> {
+        Ok("EdDSA".to_string())
+    }
+
+    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyHandleError> {
+        Ok(coset::iana::Algorithm::EdDSA)
+    }
 }
 
 #[async_trait::async_trait]
