@@ -6,8 +6,7 @@ use x509_parser::prelude::{
 };
 use x509_parser::x509::X509Name;
 
-use super::{CertContext, Error};
-use crate::proto::certificate_validator::EnforceKeyUsage;
+use super::{EnforceKeyUsage, Error};
 use crate::service::certificate::dto::CertificateX509ExtensionDTO;
 
 pub(crate) fn parse(extension: &X509Extension) -> Result<CertificateX509ExtensionDTO, Error> {
@@ -73,19 +72,6 @@ pub(crate) fn validate_critical_extensions(certificate: &X509Certificate) -> Res
     }
 
     Ok(())
-}
-
-/// Validates certificate is signed properly by the parent CA certificate in the chain.
-/// Also performs other consistency checks (parent must be a CA, parent CA cert has to contain correct keyUsage)
-pub(crate) fn validate_ca_signature(
-    certificate: &X509Certificate,
-    parent_ca_certificate: &X509Certificate,
-    ctx: &CertContext,
-) -> Result<(), Error> {
-    validate_ca(parent_ca_certificate)?;
-    certificate
-        .verify_signature(Some(parent_ca_certificate.public_key()))
-        .map_err(|_| Error::CertificateSignatureInvalid(ctx.clone()))
 }
 
 /// Validates certificate has BasicConstraints extension with `ca` set to true and KeyUsage extension with `keyCertSign` set.

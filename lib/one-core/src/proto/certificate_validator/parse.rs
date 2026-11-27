@@ -1,4 +1,5 @@
-use asn1_rs::{Oid, oid};
+use std::borrow::Cow;
+
 use one_crypto::Hasher;
 use one_crypto::hasher::sha256::SHA256;
 use time::Duration;
@@ -6,7 +7,7 @@ use x509_parser::pem::Pem;
 use x509_parser::prelude::{ASN1Time, X509Certificate};
 
 use super::x509_extension::{
-    validate_ca_signature, validate_critical_extensions, validate_required_cert_key_usage,
+    validate_ca, validate_critical_extensions, validate_required_cert_key_usage,
 };
 use super::{
     CertContext, CertSelection, CertificatePurpose, CertificateValidationOptions,
@@ -14,8 +15,6 @@ use super::{
 };
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::{authority_key_identifier, subject_key_identifier};
-use crate::provider::key_algorithm::key::KeyHandle;
-use crate::provider::key_algorithm::model::SupportedAlgorithm;
 use crate::service::certificate::dto::CertificateX509AttributesDTO;
 
 #[async_trait::async_trait]
@@ -59,7 +58,7 @@ impl CertificateValidator for CertificateValidatorImpl {
             .map(|pem| pem.parse_x509())
             .collect::<Result<Vec<_>, _>>()?;
 
-        let connected = connect_chains(&certs, &ca_certs)?;
+        let connected = self.connect_chains(&certs, &ca_certs)?;
         let parsed = self.parse_chain(&connected, validation).await?;
 
         let (selected_cert, pem) = match cert_selection {
@@ -125,7 +124,7 @@ impl CertificateValidatorImpl {
 
             if validation.integrity_check {
                 if let Some(parent) = chain.peek() {
-                    validate_ca_signature(current, parent, &ctx)?;
+                    self.validate_ca_signature(current, parent, &ctx)?;
                 }
 
                 validate_critical_extensions(current)?;
@@ -172,22 +171,8 @@ impl CertificateValidatorImpl {
             subject_common_name,
             subject_key_identifier: subject_key_identifier(certificate)
                 .error_while("parsing subject_key_identifier")?,
-            public_key: self.extract_public_key(certificate)?,
+            public_key: self.extract_public_key(certificate.public_key())?,
         })
-    }
-
-    fn extract_public_key(&self, certificate: &X509Certificate) -> Result<KeyHandle, Error> {
-        let algorithm = get_public_key_type(certificate)?;
-
-        let key_algorithm = self
-            .key_algorithm_provider
-            .key_algorithm_from_type(algorithm.into())?;
-
-        let key_handle = key_algorithm
-            .parse_der(certificate.subject_pki.raw, algorithm)
-            .error_while("parsing certificate public key")?;
-
-        Ok(key_handle)
     }
 
     /// Validates the path length constraints for each certificate_validator in the chain.
@@ -244,15 +229,15 @@ impl CertificateValidatorImpl {
         }
 
         // Verify the self-signed signature to ensure it's a legitimate root CA
-        terminating_certificate
-            .verify_signature(Some(terminating_certificate.public_key()))
-            .map_err(|_| {
-                Error::CertificateSignatureInvalid(CertContext {
-                    purpose,
-                    is_ca: true,
-                    subject_dn: terminating_certificate.subject.to_string(),
-                })
-            })?;
+        self.validate_certificate_signature(
+            terminating_certificate,
+            terminating_certificate.public_key(),
+            Some(Cow::Owned(CertContext {
+                purpose,
+                is_ca: true,
+                subject_dn: terminating_certificate.subject.to_string(),
+            })),
+        )?;
 
         Ok(())
     }
@@ -274,6 +259,76 @@ impl CertificateValidatorImpl {
 
         Ok(())
     }
+
+    /// Tries to connect two certificate_validator chains into a single chain
+    /// * `leaf_certs` - The chain beginning with a leaf/child certificate_validator
+    /// * `ca_certs` - The chain beginning with an intermediate CA certificate_validator, potentially ending with a root CA certificate_validator
+    ///
+    /// The two chains can overlap (e.g. if `leaf_certs` specifies the whole chain already)
+    ///
+    /// If no match between the two chains are found, it will result in an error
+    fn connect_chains<'a>(
+        &self,
+        leaf_certs: &'a [X509Certificate<'a>],
+        ca_certs: &'a [X509Certificate<'a>],
+    ) -> Result<Vec<X509Certificate<'a>>, Error> {
+        let Some(first_ca_cert) = ca_certs.first() else {
+            return Err(Error::InvalidCaCertificateChain(
+                "CA certificate_validator chain is empty".to_string(),
+            ));
+        };
+
+        let first_ca_subject_key_identifier = subject_key_identifier(first_ca_cert)
+            .error_while("parsing subject key identifier")?
+            .ok_or(Error::InvalidCaCertificateChain(format!(
+                "CA certificate_validator (subject: {}) is missing subject key identifier",
+                first_ca_cert.subject
+            )))?;
+
+        let mut result = vec![];
+        for current in leaf_certs {
+            result.push(current.to_owned());
+
+            let matching_with_first_ca = match authority_key_identifier(current)
+                .error_while("parsing authority key identifier")?
+            {
+                Some(authority_key_identifier) => {
+                    format!("{authority_key_identifier:x}") == first_ca_subject_key_identifier
+                }
+                None => {
+                    // no authority key identifier was provided, we have to check by attempting to verify the signature
+                    self.validate_certificate_signature(current, first_ca_cert.public_key(), None)
+                        .is_ok()
+                }
+            };
+
+            if matching_with_first_ca {
+                // we have found the match with the first CA cert, now append the rest of the ca_chain to complete the whole chain
+                result.extend(ca_certs.to_owned());
+                return Ok(result);
+            }
+        }
+
+        Err(Error::InvalidCaCertificateChain(
+            "Certificate chain incomplete".to_string(),
+        ))
+    }
+
+    /// Validates certificate is signed properly by the parent CA certificate in the chain.
+    /// Also performs other consistency checks (parent must be a CA, parent CA cert has to contain correct keyUsage)
+    fn validate_ca_signature(
+        &self,
+        certificate: &X509Certificate,
+        parent_ca_certificate: &X509Certificate,
+        ctx: &CertContext,
+    ) -> Result<(), Error> {
+        validate_ca(parent_ca_certificate)?;
+        self.validate_certificate_signature(
+            certificate,
+            parent_ca_certificate.public_key(),
+            Some(Cow::Borrowed(ctx)),
+        )
+    }
 }
 
 pub(crate) fn extract_leaf_pem_from_chain(pem_chain: &[u8]) -> Result<Pem, Error> {
@@ -291,53 +346,6 @@ pub(crate) fn parse_chain_to_x509_attributes(
 
     let x509_cert = pem.parse_x509()?;
     parse_x509_attributes(&x509_cert, &pem.contents)
-}
-
-fn get_public_key_type(certificate: &X509Certificate) -> Result<SupportedAlgorithm, Error> {
-    use x509_parser::oid_registry;
-    const OID_BRAINPOOL_P256_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.7);
-    const OID_BRAINPOOL_P320_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.9);
-    const OID_BRAINPOOL_P384_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.11);
-    const OID_BRAINPOOL_P512_R1: Oid<'static> = oid!(1.3.36.3.3.2.8.1.1.13);
-
-    Ok(match &certificate.subject_pki.algorithm.algorithm {
-        alg if alg == &oid_registry::OID_SIG_ED25519 => SupportedAlgorithm::Ed25519,
-        alg if alg == &oid_registry::OID_SIG_ED448 => SupportedAlgorithm::Ed448,
-
-        alg if alg == &oid_registry::OID_KEY_TYPE_EC_PUBLIC_KEY => {
-            let curve_oid = certificate
-                .subject_pki
-                .algorithm
-                .parameters
-                .as_ref()
-                .and_then(|p| p.as_oid().ok())
-                .ok_or(Error::UnsupportedAlgorithm(
-                    "EC algorithm missing curve information".to_string(),
-                ))?;
-
-            match curve_oid {
-                crv if crv == oid_registry::OID_EC_P256 => SupportedAlgorithm::P256,
-                crv if crv == oid_registry::OID_NIST_EC_P384 => SupportedAlgorithm::P384,
-                crv if crv == oid_registry::OID_NIST_EC_P521 => SupportedAlgorithm::P521,
-
-                crv if crv == OID_BRAINPOOL_P256_R1 => SupportedAlgorithm::BrainpoolP256r1,
-                crv if crv == OID_BRAINPOOL_P320_R1 => SupportedAlgorithm::BrainpoolP320r1,
-                crv if crv == OID_BRAINPOOL_P384_R1 => SupportedAlgorithm::BrainpoolP384r1,
-                crv if crv == OID_BRAINPOOL_P512_R1 => SupportedAlgorithm::BrainpoolP512r1,
-
-                _ => {
-                    return Err(Error::UnsupportedAlgorithm(format!(
-                        "EC algorithm with unsupported curve. oid: {curve_oid}"
-                    )));
-                }
-            }
-        }
-        other => {
-            return Err(Error::UnsupportedAlgorithm(format!(
-                "certificate with unsupported algorithm. oid: {other}"
-            )));
-        }
-    })
 }
 
 fn parse_x509_attributes(
@@ -363,58 +371,4 @@ fn parse_x509_attributes(
         fingerprint: hex::encode(fingerprint),
         extensions,
     })
-}
-
-/// Tries to connect two certificate_validator chains into a single chain
-/// * `leaf_certs` - The chain beginning with a leaf/child certificate_validator
-/// * `ca_certs` - The chain beginning with an intermediate CA certificate_validator, potentially ending with a root CA certificate_validator
-///
-/// The two chains can overlap (e.g. if `leaf_certs` specifies the whole chain already)
-///
-/// If no match between the two chains are found, it will result in an error
-fn connect_chains<'a>(
-    leaf_certs: &'a [X509Certificate<'a>],
-    ca_certs: &'a [X509Certificate<'a>],
-) -> Result<Vec<X509Certificate<'a>>, Error> {
-    let Some(first_ca_cert) = ca_certs.first() else {
-        return Err(Error::InvalidCaCertificateChain(
-            "CA certificate_validator chain is empty".to_string(),
-        ));
-    };
-
-    let first_ca_subject_key_identifier = subject_key_identifier(first_ca_cert)
-        .error_while("parsing subject key identifier")?
-        .ok_or(Error::InvalidCaCertificateChain(format!(
-            "CA certificate_validator (subject: {}) is missing subject key identifier",
-            first_ca_cert.subject
-        )))?;
-
-    let mut result = vec![];
-    for current in leaf_certs {
-        result.push(current.to_owned());
-
-        let matching_with_first_ca = match authority_key_identifier(current)
-            .error_while("parsing authority key identifier")?
-        {
-            Some(authority_key_identifier) => {
-                format!("{authority_key_identifier:x}") == first_ca_subject_key_identifier
-            }
-            None => {
-                // no authority key identifier was provided, we have to check by attempting to verify the signature
-                current
-                    .verify_signature(Some(first_ca_cert.public_key()))
-                    .is_ok()
-            }
-        };
-
-        if matching_with_first_ca {
-            // we have found the match with the first CA cert, now append the rest of the ca_chain to complete the whole chain
-            result.extend(ca_certs.to_owned());
-            return Ok(result);
-        }
-    }
-
-    Err(Error::InvalidCaCertificateChain(
-        "Certificate chain incomplete".to_string(),
-    ))
 }

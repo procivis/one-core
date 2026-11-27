@@ -23,6 +23,7 @@ use crate::service::certificate::dto::CertificateX509AttributesDTO;
 
 pub mod parse;
 mod revocation;
+mod signature;
 pub(crate) mod x509_extension;
 
 #[cfg(test)]
@@ -86,8 +87,8 @@ pub(crate) enum Error {
     CRLCheckFailed { ctx: CertContext, reason: String },
     #[error("{ctx}: cannot check revocation: {reason}")]
     RevocationCheckUnavailable { ctx: CertContext, reason: String },
-    #[error("{0}: certificate signature is invalid")]
-    CertificateSignatureInvalid(CertContext),
+    #[error("{ctx}: certificate signature is invalid: `{reason}`")]
+    CertificateSignatureInvalid { ctx: CertContext, reason: String },
     #[error("{0}: certificate is revoked")]
     CertificateRevoked(CertContext),
     #[error("{0}: certificate is expired")]
@@ -140,7 +141,7 @@ impl ErrorCodeMixin for Error {
             Self::CRLCheckFailed { .. } | Self::RevocationCheckUnavailable { .. } => {
                 ErrorCode::BR_0233
             }
-            Self::CertificateSignatureInvalid(_) => ErrorCode::BR_0211,
+            Self::CertificateSignatureInvalid { .. } => ErrorCode::BR_0211,
             Self::CertificateRevoked(_) => ErrorCode::BR_0212,
             Self::CertificateExpired(_) => ErrorCode::BR_0213,
             Self::CertificateNotYetValid(_) => ErrorCode::BR_0359,
