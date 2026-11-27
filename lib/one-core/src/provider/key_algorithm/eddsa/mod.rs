@@ -184,16 +184,19 @@ impl KeyAlgorithm for Eddsa {
             .ok_or(KeyAlgorithmError::MissingParameter("x".to_string()))?
             .to_vec();
 
-        Ok(if crv == iana::EllipticCurve::Ed25519.to_i64() as i128 {
-            Ed25519PublicKeyHandle::new(x, None)
-                .error_while("creating public key handle")?
-                .into_key_handle(None)
-        } else if crv == iana::EllipticCurve::X25519.to_i64() as i128 {
-            X25519PublicKeyHandle::new(x).into_key_handle()
-        } else if crv == iana::EllipticCurve::Ed448.to_i64() as i128 {
-            Ed448PublicKeyHandle::new(x)?.into_key_handle()
-        } else {
-            return Err(KeyAlgorithmError::NotSupported(format!("crv: {crv}")));
+        Ok(match crv {
+            crv if crv == iana::EllipticCurve::Ed25519.to_i64() as _ => {
+                Ed25519PublicKeyHandle::new(x, None)
+                    .error_while("creating public key handle")?
+                    .into_key_handle(None)
+            }
+            crv if crv == iana::EllipticCurve::X25519.to_i64() as _ => {
+                X25519PublicKeyHandle::new(x).into_key_handle()
+            }
+            crv if crv == iana::EllipticCurve::Ed448.to_i64() as _ => {
+                Ed448PublicKeyHandle::new(x)?.into_key_handle()
+            }
+            _ => return Err(KeyAlgorithmError::NotSupported(format!("crv: {crv}"))),
         })
     }
 }

@@ -3,6 +3,8 @@
 use coset::iana::EnumI64;
 use coset::{CoseKey, iana};
 use ct_codecs::{Base64UrlSafeNoPadding, Decoder};
+use one_crypto::signer::brainpool256::Brainpool256Signer;
+use one_crypto::signer::brainpool384::Brainpool384Signer;
 use one_crypto::signer::p256::P256Signer;
 use one_crypto::signer::p384::P384Signer;
 use one_crypto::signer::p521::P521Signer;
@@ -10,6 +12,8 @@ use proc_macros::Provider;
 use secrecy::{ExposeSecret, SecretSlice};
 use standardized_types::jwk::{JwkUse, PrivateJwk, PublicJwk};
 
+use self::brainpool256::Brainpool256PublicKeyHandle;
+use self::brainpool384::Brainpool384PublicKeyHandle;
 use self::p256::{P256PrivateKeyHandle, P256PublicKeyHandle};
 use self::p384::P384PublicKeyHandle;
 use self::p521::P521PublicKeyHandle;
@@ -21,6 +25,8 @@ use crate::provider::key_algorithm::model::{
 };
 use crate::provider::key_algorithm::{KeyAlgorithm, parse_multibase_with_tag};
 
+mod brainpool256;
+mod brainpool384;
 pub(crate) mod p256;
 mod p384;
 mod p521;
@@ -93,6 +99,8 @@ impl KeyAlgorithm for Ecdsa {
             iana::Algorithm::ESP384.to_i64(),
             iana::Algorithm::ES512.to_i64(),
             iana::Algorithm::ESP512.to_i64(),
+            iana::Algorithm::ESB256.to_i64(),
+            iana::Algorithm::ESB384.to_i64(),
         ]
     }
 
@@ -172,10 +180,13 @@ impl KeyAlgorithm for Ecdsa {
             SupportedAlgorithm::P521 => {
                 P521PublicKeyHandle::from_der(public_key_der)?.into_key_handle()
             }
-            SupportedAlgorithm::BrainpoolP256r1
-            | SupportedAlgorithm::BrainpoolP320r1
-            | SupportedAlgorithm::BrainpoolP384r1
-            | SupportedAlgorithm::BrainpoolP512r1 => {
+            SupportedAlgorithm::BrainpoolP256r1 => {
+                Brainpool256PublicKeyHandle::from_der(public_key_der)?.into_key_handle()
+            }
+            SupportedAlgorithm::BrainpoolP384r1 => {
+                Brainpool384PublicKeyHandle::from_der(public_key_der)?.into_key_handle()
+            }
+            SupportedAlgorithm::BrainpoolP320r1 | SupportedAlgorithm::BrainpoolP512r1 => {
                 // TODO (ONE-12021): implement other ECDSA algorithms
                 return Err(KeyAlgorithmError::NotSupported(algorithm.to_string()));
             }
@@ -214,17 +225,28 @@ impl KeyAlgorithm for Ecdsa {
             .ok_or(KeyAlgorithmError::MissingParameter("y".to_string()))?
             .to_vec();
 
-        Ok(if crv == iana::EllipticCurve::P_256.to_i64() as i128 {
-            let public_key = P256Signer::parse_public_key_coordinates(&x, &y, true)?;
-            P256PublicKeyHandle::new(public_key, None).into_key_handle(None)
-        } else if crv == iana::EllipticCurve::P_384.to_i64() as i128 {
-            let public_key = P384Signer::parse_public_key_coordinates(&x, &y, true)?;
-            P384PublicKeyHandle::new(public_key).into_key_handle()
-        } else if crv == iana::EllipticCurve::P_521.to_i64() as i128 {
-            let public_key = P521Signer::parse_public_key_coordinates(&x, &y, true)?;
-            P521PublicKeyHandle::new(public_key).into_key_handle()
-        } else {
-            return Err(KeyAlgorithmError::NotSupported(format!("crv: {crv}")));
+        Ok(match crv {
+            crv if crv == iana::EllipticCurve::P_256.to_i64() as _ => {
+                let public_key = P256Signer::parse_public_key_coordinates(&x, &y, true)?;
+                P256PublicKeyHandle::new(public_key, None).into_key_handle(None)
+            }
+            crv if crv == iana::EllipticCurve::P_384.to_i64() as _ => {
+                let public_key = P384Signer::parse_public_key_coordinates(&x, &y, true)?;
+                P384PublicKeyHandle::new(public_key).into_key_handle()
+            }
+            crv if crv == iana::EllipticCurve::P_521.to_i64() as _ => {
+                let public_key = P521Signer::parse_public_key_coordinates(&x, &y, true)?;
+                P521PublicKeyHandle::new(public_key).into_key_handle()
+            }
+            crv if crv == iana::EllipticCurve::BrainpoolP256R1.to_i64() as _ => {
+                let public_key = Brainpool256Signer::parse_public_key_coordinates(&x, &y, true)?;
+                Brainpool256PublicKeyHandle::new(public_key).into_key_handle()
+            }
+            crv if crv == iana::EllipticCurve::BrainpoolP384R1.to_i64() as _ => {
+                let public_key = Brainpool384Signer::parse_public_key_coordinates(&x, &y, true)?;
+                Brainpool384PublicKeyHandle::new(public_key).into_key_handle()
+            }
+            _ => return Err(KeyAlgorithmError::NotSupported(format!("crv: {crv}"))),
         })
     }
 }

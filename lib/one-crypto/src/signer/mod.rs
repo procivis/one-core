@@ -1,4 +1,6 @@
 pub mod bbs;
+pub mod brainpool256;
+pub mod brainpool384;
 pub mod ed25519;
 pub mod ed448;
 pub mod ml_dsa;
