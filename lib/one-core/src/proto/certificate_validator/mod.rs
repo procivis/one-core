@@ -99,8 +99,8 @@ pub(crate) enum Error {
     CRLExpired(CertContext),
     #[error("{0}: CRL is not yet valid (the CRL's thisUpdate is in the future)")]
     CRLNotYetValid(CertContext),
-    #[error("{0}: CRL signature is invalid")]
-    CRLSignatureInvalid(CertContext),
+    #[error("{ctx}: CRL signature is invalid: `{reason}`")]
+    CRLSignatureInvalid { ctx: CertContext, reason: String },
     #[error("Invalid CA chain: {0}")]
     InvalidCaCertificateChain(String),
     #[error("Unknown critical X.509 extension: {0}")]
@@ -147,7 +147,7 @@ impl ErrorCodeMixin for Error {
             Self::CertificateNotYetValid(_) => ErrorCode::BR_0359,
             Self::CRLExpired(_) => ErrorCode::BR_0234,
             Self::CRLNotYetValid(_) => ErrorCode::BR_0502,
-            Self::CRLSignatureInvalid(_) => ErrorCode::BR_0235,
+            Self::CRLSignatureInvalid { .. } => ErrorCode::BR_0235,
             Self::InvalidCaCertificateChain(_) => ErrorCode::BR_0244,
             Self::UnknownCriticalExtension(_) => ErrorCode::BR_0248,
             Self::KeyUsageViolation(_) => ErrorCode::BR_0249,

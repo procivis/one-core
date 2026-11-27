@@ -4,6 +4,7 @@ use asn1_rs::{FromDer, Integer, Sequence};
 use x509_parser::certificate::X509Certificate;
 use x509_parser::error::X509Error;
 use x509_parser::oid_registry;
+use x509_parser::revocation_list::CertificateRevocationList;
 use x509_parser::x509::{AlgorithmIdentifier, SubjectPublicKeyInfo};
 
 use super::{CertContext, CertificateValidatorImpl, Error};
@@ -44,9 +45,12 @@ impl CertificateValidatorImpl {
         let reason = match library_failure {
             X509Error::SignatureUnsupportedAlgorithm => {
                 // x509_parser does not support the CA key algorithm
-                let Err(key_handle_failure) =
-                    self.validate_signature_via_key_handle(certificate, ca_key)
-                else {
+                let Err(key_handle_failure) = self.validate_signature_via_key_handle(
+                    &certificate.signature_algorithm,
+                    &certificate.signature_value.data,
+                    certificate.tbs_certificate.as_ref(),
+                    ca_key,
+                ) else {
                     return Ok(());
                 };
                 key_handle_failure.to_string()
@@ -68,10 +72,46 @@ impl CertificateValidatorImpl {
         Err(Error::CertificateSignatureInvalid { ctx, reason })
     }
 
+    pub(super) fn validate_crl_signature(
+        &self,
+        crl: &CertificateRevocationList,
+        ca_key: &SubjectPublicKeyInfo,
+        ctx: &CertContext,
+    ) -> Result<(), Error> {
+        let Err(library_failure) = crl.verify_signature(ca_key) else {
+            // x509_parser sucessfully validated signature
+            return Ok(());
+        };
+
+        let reason = match library_failure {
+            X509Error::SignatureUnsupportedAlgorithm => {
+                // x509_parser does not support the CA key algorithm
+                let Err(key_handle_failure) = self.validate_signature_via_key_handle(
+                    &crl.signature_algorithm,
+                    &crl.signature_value.data,
+                    crl.tbs_cert_list.as_ref(),
+                    ca_key,
+                ) else {
+                    return Ok(());
+                };
+                key_handle_failure.to_string()
+            }
+            // x509_parser validation failed while signing algorithm supported
+            e => e.to_string(),
+        };
+
+        Err(Error::CRLSignatureInvalid {
+            ctx: ctx.to_owned(),
+            reason,
+        })
+    }
+
     /// Fallback for algorithms not supported by [`X509Certificate::verify_signature`]
     fn validate_signature_via_key_handle(
         &self,
-        certificate: &X509Certificate,
+        signature_algorithm: &AlgorithmIdentifier,
+        signature_value: &[u8],
+        signed_data: &[u8],
         ca_key: &SubjectPublicKeyInfo,
     ) -> Result<(), NestedError> {
         let key_algorithm = get_public_key_type(ca_key).error_while("parsing CA key type")?;
@@ -79,14 +119,10 @@ impl CertificateValidatorImpl {
             .extract_public_key(ca_key)
             .error_while("extracting CA key")?;
 
-        let signature = raw_signature(
-            key_algorithm,
-            &certificate.signature_algorithm,
-            &certificate.signature_value.data,
-        )
-        .error_while("extracting raw signature")?;
+        let signature = raw_signature(key_algorithm, signature_algorithm, signature_value)
+            .error_while("extracting raw signature")?;
 
-        key.verify(certificate.tbs_certificate.as_ref(), &signature)
+        key.verify(signed_data, &signature)
             .error_while("verifying signature")
     }
 }

@@ -1,4 +1,3 @@
-use x509_parser::error::X509Error;
 use x509_parser::oid_registry::OID_X509_EXT_CRL_DISTRIBUTION_POINTS;
 use x509_parser::prelude::{
     CRLDistributionPoint, CRLDistributionPoints, CertificateRevocationList, DistributionPointName,
@@ -138,13 +137,7 @@ impl CertificateValidatorImpl {
         };
 
         if crl_authority_key_identifier == parent_cert_key_identifier {
-            crl.verify_signature(parent.public_key()).map_err(|err| {
-                if err == X509Error::SignatureUnsupportedAlgorithm {
-                    crl_check_failed(err.to_string())
-                } else {
-                    Error::CRLSignatureInvalid(ctx.clone())
-                }
-            })?;
+            self.validate_crl_signature(crl, parent.public_key(), ctx)?;
         } else {
             return Err(crl_check_failed(
                 "Parent CA key not matching CRL signer".to_string(),
