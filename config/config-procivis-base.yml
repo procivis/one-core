@@ -195,11 +195,11 @@ verificationProtocol:
           interactionExpiresInSeconds: 3600
           supportedClientIdSchemes:
             [
-              verifier_attestation,
-              redirect_uri,
               decentralized_identifier,
               x509_hash,
               x509_san_dns,
+              verifier_attestation,
+              redirect_uri,
             ]
         holder:
           requiresEncryptedResponse: false
