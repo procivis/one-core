@@ -1,7 +1,7 @@
 use core::str;
 
 use core_server::endpoint::proof::dto::ClientIdSchemeRestEnum;
-use ct_codecs::{Base64UrlSafeNoPadding, Decoder};
+use ct_codecs::{Base64UrlSafeNoPadding, Decoder, Encoder};
 use one_core::model::blob::BlobType;
 use one_core::model::identifier_trust_information::SchemaFormat;
 use one_core::model::interaction::InteractionType;
@@ -166,7 +166,10 @@ async fn test_get_client_request_final1_x509_hash_includes_verifier_info() {
         .expect("verifier_info must be present for x509_hash scheme");
     assert_eq!(verifier_info.len(), 1);
     assert_eq!(verifier_info[0]["format"], "registration_cert");
-    assert_eq!(verifier_info[0]["data"], cert_data);
+    assert_eq!(
+        verifier_info[0]["data"],
+        Base64UrlSafeNoPadding::encode_to_string(cert_data).unwrap()
+    );
 }
 
 #[tokio::test]

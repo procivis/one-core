@@ -2,7 +2,8 @@
 //!
 //! Spec https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#name-authorization-request
 
-use serde::{Deserialize, Serialize};
+use ct_codecs::{Base64UrlSafeNoPadding, Decoder, Encoder};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::{VecSkipError, serde_as, skip_serializing_none};
 use strum::{Display, EnumString};
 use url::Url;
@@ -78,9 +79,33 @@ pub struct AuthorizationRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifierInfoAttestation {
     pub format: VerifierInfoAttestationFormat,
+    /// Serialized as base64url, ETSI TS 119 472-2 V1.2.1, Section 6.3.2.2
+    #[serde(
+        serialize_with = "serialize_attestation_data",
+        deserialize_with = "deserialize_attestation_data"
+    )]
     pub data: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub credential_ids: Vec<CredentialQueryId>,
+}
+
+fn serialize_attestation_data<S: Serializer>(data: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    Base64UrlSafeNoPadding::encode_to_string(data)
+        .map_err(serde::ser::Error::custom)?
+        .serialize(serializer)
+}
+
+fn deserialize_attestation_data<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let data = String::deserialize(deserializer)?;
+    // compatibility: plain compact JWS
+    if data.split('.').count() == 3 {
+        return Ok(data);
+    }
+    let decoded =
+        Base64UrlSafeNoPadding::decode_to_vec(&data, None).map_err(serde::de::Error::custom)?;
+    String::from_utf8(decoded).map_err(serde::de::Error::custom)
 }
 
 /// Format of a [`VerifierInfoAttestation`]. The set of formats is an open registry, however wallets
@@ -132,6 +157,27 @@ mod test {
             "decentralized_identifier",
             ClientIdPrefix::DecentralizedIdentifier.to_string()
         );
+    }
+
+    #[test]
+    fn test_verifier_info_registration_certificate_encoding() {
+        let attestation = VerifierInfoAttestation {
+            format: VerifierInfoAttestationFormat::RegistrationCert,
+            data: "aGVhZGVy.cGF5bG9hZA.c2lnbmF0dXJl".to_string(),
+            credential_ids: vec![],
+        };
+        let encoded = serde_json::json!({
+            "format": "registration_cert",
+            "data": "YUdWaFpHVnkuY0dGNWJHOWhaQS5jMmxuYm1GMGRYSmw",
+        });
+        let compact = serde_json::json!({
+            "format": "registration_cert",
+            "data": "aGVhZGVy.cGF5bG9hZA.c2lnbmF0dXJl",
+        });
+
+        assert_eq!(encoded, serde_json::to_value(&attestation).unwrap());
+        assert_eq!(attestation, serde_json::from_value(encoded).unwrap());
+        assert_eq!(attestation, serde_json::from_value(compact).unwrap());
     }
 
     #[test]
