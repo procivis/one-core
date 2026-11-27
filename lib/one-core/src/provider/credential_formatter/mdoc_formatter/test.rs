@@ -1,44 +1,66 @@
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Add;
+use std::sync::Arc;
 
+use coset::iana::EnumI64;
 use coset::{CoseKeyBuilder, KeyType, Label, RegisteredLabelWithPrivate, iana};
-use ct_codecs::Base64UrlSafeNoPadding;
+use ct_codecs::{Base64, Base64UrlSafeNoPadding, Decoder, Encoder};
 use hex_literal::hex;
 use maplit::{hashmap, hashset};
+use mockall::predicate::eq;
 use serde_json::json;
-use shared_types::{CertificateId, IdentifierId, OrganisationId};
+use shared_types::{
+    CertificateId, CredentialSchemaFormatId, CredentialSchemaId, DidValue, IdentifierId,
+    OrganisationId,
+};
 use similar_asserts::assert_eq;
-use standardized_types::jwk::PublicJwkEc;
+use standardized_types::jwk::{PublicJwk, PublicJwkEc};
+use time::Duration;
 use time::macros::datetime;
 use uuid::Uuid;
 
-use super::util::cose_header;
-use super::*;
+use super::util::{
+    Bstr, EmbeddedCbor, IssuerSigned, IssuerSignedItem, MobileSecurityObject, Namespaces,
+    cose_header,
+};
+use super::{MdocCredential, MdocFormatter, parse_claims};
 use crate::clock::run_with_mocked_time_async;
+use crate::config::core_config::{KeyAlgorithmType, RevocationType};
+use crate::mapper::decode_cbor_base64url;
 use crate::model::certificate::{Certificate, CertificateState};
+use crate::model::claim::Claim;
+use crate::model::claim_schema::ClaimSchema;
+use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
 use crate::model::did::Did;
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::proto::certificate_validator::{MockCertificateValidator, ParsedCertificate};
+use crate::proto::cose::CoseSign1;
 use crate::proto::http_client::MockHttpClient;
+use crate::proto::jwt::TokenError;
+use crate::provider::credential_formatter::CredentialFormatter;
 use crate::provider::credential_formatter::model::{
-    CertificateDetails, MockSignatureProvider, MockTokenVerifier, UnsignedCredential, X5References,
-    issued_claims,
+    CertificateDetails, CredentialClaim, CredentialClaimValue, CredentialData, IdentifierDetails,
+    IssuedClaims, MockSignatureProvider, MockTokenVerifier, ParsedCredentialType, PublicKeySource,
+    UnsignedCredential, X5References, issued_claims,
 };
 use crate::provider::data_type::error::DataTypeProviderError;
-use crate::provider::data_type::model::JsonOrCbor;
+use crate::provider::data_type::model::{ExtractedClaim, JsonOrCbor};
 use crate::provider::data_type::provider::MockDataTypeProvider;
 use crate::provider::did_method::model::{DidDocument, DidVerificationMethod};
 use crate::provider::did_method::provider::MockDidMethodProvider;
+use crate::provider::key_algorithm::MockKeyAlgorithm;
 use crate::provider::key_algorithm::key::{
     KeyHandle, MockSignaturePublicKeyHandle, SignatureKeyHandle,
 };
 use crate::provider::key_algorithm::provider::{MockKeyAlgorithmProvider, ParsedKey};
 use crate::provider::presentation_formatter::mso_mdoc::model::DeviceResponse;
+use crate::provider::revocation::bitstring_status_list::model::StatusPurpose;
 use crate::service::certificate::dto::CertificateX509AttributesDTO;
 use crate::service::credential_schema::dto::CreateCredentialSchemaRequestDTO;
 use crate::service::test_utilities::{
     dummy_certificate, dummy_did, dummy_identifier, dummy_key, dummy_organisation,
 };
+use crate::util::key_selection::SelectedKey;
 
 #[test]
 fn test_issuer_auth_serialize_deserialize() {
@@ -1068,7 +1090,21 @@ async fn test_parse_credential() {
         Arc::new(MockHttpClient::new()),
     )
     .unwrap();
+
+    let mut key_algorithm_provider = MockKeyAlgorithmProvider::new();
+    key_algorithm_provider
+        .expect_key_algorithm_from_cose_alg()
+        .with(eq(-7))
+        .returning(|_| {
+            Some((
+                KeyAlgorithmType::Ecdsa,
+                Arc::new(MockKeyAlgorithm::default()),
+            ))
+        });
     let mut verify_mock = MockTokenVerifier::new();
+    verify_mock
+        .expect_key_algorithm_provider()
+        .return_const(Box::new(key_algorithm_provider));
     verify_mock
         .expect_verify()
         .once()
@@ -1281,7 +1317,21 @@ fn invalid_issuer_signature_verifier() -> MockTokenVerifier {
     };
     let issuer_x5c = vec![Base64::encode_to_string(issuer_certificate).unwrap()];
 
+    let mut key_algorithm_provider = MockKeyAlgorithmProvider::new();
+    key_algorithm_provider
+        .expect_key_algorithm_from_cose_alg()
+        .with(eq(-7))
+        .returning(|_| {
+            Some((
+                KeyAlgorithmType::Ecdsa,
+                Arc::new(MockKeyAlgorithm::default()),
+            ))
+        });
+
     let mut verifier = MockTokenVerifier::new();
+    verifier
+        .expect_key_algorithm_provider()
+        .return_const(Box::new(key_algorithm_provider));
     verifier
         .expect_verify()
         .once()

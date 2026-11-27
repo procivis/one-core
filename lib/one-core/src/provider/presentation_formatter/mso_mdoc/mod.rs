@@ -3,7 +3,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use ciborium::cbor;
-use coset::{CborSerializable, HeaderBuilder, ProtectedHeader, SignatureContext};
+use coset::iana::EnumI64;
+use coset::{
+    CborSerializable, HeaderBuilder, ProtectedHeader, RegisteredLabelWithPrivate, SignatureContext,
+};
 use serde::Deserialize;
 use serde_with::{DurationSeconds, serde_as};
 use standardized_types::jwk::PublicJwk;
@@ -18,7 +21,9 @@ use self::model::{
 use self::session_transcript::openid4vp_dc_api::OID4VPDcApiHandover;
 use self::session_transcript::openid4vp_final1_0::OID4VPFinal1_0Handover;
 use self::session_transcript::{Handover, SessionTranscript};
-use crate::config::core_config::{FormatType, TransportType, VerificationProtocolType};
+use crate::config::core_config::{
+    FormatType, KeyAlgorithmType, TransportType, VerificationProtocolType,
+};
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::pem_chain_into_x5c;
 use crate::mapper::{decode_cbor_base64url, encode_cbor_base64url};
@@ -28,15 +33,15 @@ use crate::proto::http_client::HttpClient;
 use crate::proto::jwt::TokenError;
 use crate::provider::credential_formatter::error::FormatterError;
 use crate::provider::credential_formatter::mdoc_formatter::util::{
-    Bstr, EmbeddedCbor, IssuerSigned, extract_algorithm_from_header,
-    extract_certificate_from_x5chain_header, try_extract_holder_public_key,
-    try_extract_mobile_security_object,
+    Bstr, EmbeddedCbor, IssuerSigned, extract_certificate_from_x5chain_header,
+    try_extract_holder_public_key, try_extract_mobile_security_object,
 };
 use crate::provider::credential_formatter::model::{
     AuthenticationFn, IdentifierDetails, PublicKeySource, SignatureProvider, TokenVerifier,
     VerificationFn,
 };
 use crate::provider::key_algorithm::key::KeyAgreementHandle;
+use crate::provider::key_algorithm::provider::KeyAlgorithmProvider;
 use crate::provider::presentation_formatter::PresentationFormatter;
 use crate::provider::presentation_formatter::model::{
     CredentialToPresent, ExtractPresentationCtx, ExtractedPresentation, FormatPresentationCtx,
@@ -398,8 +403,8 @@ pub(crate) async fn try_verify_cose_sign1(
         cose_sign1.payload.as_ref().unwrap_or(&vec![]),
     );
 
-    let algorithm =
-        extract_algorithm_from_header(cose_sign1).error_while("extracting algorithm header")?;
+    let algorithm = extract_algorithm_from_header(cose_sign1, verifier.key_algorithm_provider())
+        .error_while("extracting algorithm header")?;
 
     let params = PublicKeySource::X5c { x5c: chain };
     Ok(verifier
@@ -434,7 +439,7 @@ async fn try_verify_device_signed(
     .error_while("verifying DeviceSigned")?)
 }
 
-async fn try_verify_detached_signature_with_provider(
+pub(crate) async fn try_verify_detached_signature_with_provider(
     device_signature: &coset::CoseSign1,
     payload: &[u8],
     external_aad: &[u8],
@@ -449,7 +454,8 @@ async fn try_verify_detached_signature_with_provider(
         payload,
     );
 
-    let algorithm = extract_algorithm_from_header(device_signature)?;
+    let algorithm =
+        extract_algorithm_from_header(device_signature, verifier.key_algorithm_provider())?;
 
     let signature = &device_signature.signature;
 
@@ -459,6 +465,27 @@ async fn try_verify_detached_signature_with_provider(
     verifier
         .verify(params, algorithm, &sig_data, signature)
         .await
+}
+
+fn extract_algorithm_from_header(
+    cose_sign1: &coset::CoseSign1,
+    key_algorithm_provider: &dyn KeyAlgorithmProvider,
+) -> Result<KeyAlgorithmType, TokenError> {
+    let Some(RegisteredLabelWithPrivate::Assigned(algorithm)) = &cose_sign1.protected.header.alg
+    else {
+        return Err(TokenError::MissingCOSEAlgorithm(
+            "No alg header".to_string(),
+        ));
+    };
+
+    let (r#type, _) = key_algorithm_provider
+        .key_algorithm_from_cose_alg(algorithm.to_i64())
+        .ok_or(TokenError::MissingCOSEAlgorithm(format!(
+            "Unsupported COSE algorithm: {}",
+            algorithm.to_i64()
+        )))?;
+
+    Ok(r#type)
 }
 
 async fn try_build_device_signed(

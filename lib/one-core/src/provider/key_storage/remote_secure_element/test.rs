@@ -61,7 +61,10 @@ async fn test_sign_success() {
             id: KeyId::new(),
             created_date: crate::clock::now_utc(),
             last_modified: crate::clock::now_utc(),
-            public_key: b"public_key".to_vec(),
+            public_key: hex_literal::hex!(
+                "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+            )
+            .to_vec(),
             name: "".to_string(),
             storage: Some(crate::model::key::KeyStorage {
                 id: "REMOTE_SECURE_ELEMENT".into(),

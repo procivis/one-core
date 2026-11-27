@@ -46,6 +46,9 @@ rand_chacha = { version = "0.10.0" }
 rand_old    = { package = "rand", version = "0.8.5" }
 sha2_v10    = { package = "sha2", version = "0.10" }
 
+# TODO: update to stable version once released
+ed448-goldilocks = { version = "0.14.0-pre.15", default-features = false, features = ["signing", "pkcs8"] }
+
 [dev-dependencies]
 hex.workspace             = true
 hex-literal.workspace     = true

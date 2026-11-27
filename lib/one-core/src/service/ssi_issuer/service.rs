@@ -19,7 +19,7 @@ use super::mapper::{
     get_url_with_fragment,
 };
 use crate::config::ConfigValidationError;
-use crate::config::core_config::{FormatType, KeyStorageType, Params};
+use crate::config::core_config::{FormatType, Params};
 use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::model::claim_schema::ClaimSchema;
 use crate::model::credential_schema::{CredentialSchema, CredentialSchemaListQuery};
@@ -415,28 +415,14 @@ impl SSIIssuerService {
             .key_algorithm_from_key(key)
             .error_while("getting key algorithm")?;
 
-        /*
-         * TODO(ONE-5428): Azure vault doesn't work directly with encrypted JWE params
-         * This needs more investigation and a refactor to support creating shared secret
-         * through key storage
-         */
-        let r#use = if self
-            .config
-            .key_storage
-            .get_type(key.storage_id()?)
-            .error_while("getting key storage type")?
-            != KeyStorageType::AzureVault
-        {
-            Some(JwkUse::Encryption)
-        } else {
+        let key_handle = key_algorithm
+            .reconstruct_key(&key.public_key, None, Some(JwkUse::Signature))
+            .error_while("reconstructing key")?;
+        let Some(signature) = key_handle.signature() else {
             return Ok(None);
         };
 
-        let mut jwk = key_algorithm
-            .reconstruct_key(&key.public_key, None, r#use)
-            .error_while("reconstructing encryption key")?
-            .public_key_as_jwk()
-            .error_while("creating JWK")?;
+        let mut jwk = signature.public().as_jwk().error_while("creating JWK")?;
         jwk.set_kid(key.id.to_string());
         Ok(Some(jwk))
     }

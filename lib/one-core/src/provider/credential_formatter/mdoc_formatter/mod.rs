@@ -1,7 +1,6 @@
 //! Implementation of ISO mDL (ISO/IEC 18013-5:2021).
 //! https://www.iso.org/standard/69084.html
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -9,8 +8,7 @@ use async_trait::async_trait;
 use coset::cwt::{ClaimsSetBuilder, Timestamp};
 use coset::iana::{EnumI64, HeaderParameter};
 use coset::{
-    AsCborValue, CborSerializable, HeaderBuilder, ProtectedHeader, SignatureContext,
-    TaggedCborSerializable,
+    AsCborValue, CborSerializable, HeaderBuilder, ProtectedHeader, TaggedCborSerializable,
 };
 use ct_codecs::{Base64, Base64UrlSafeNoPadding, Decoder, Encoder};
 use futures::future::BoxFuture;
@@ -35,9 +33,8 @@ use time::{Date, Duration, OffsetDateTime};
 use self::util::{
     Bstr, DataElementValue, DateTime, DeviceKey, DeviceKeyInfo, DigestAlgorithm, DigestIDs,
     EmbeddedCbor, IssuerSigned, IssuerSignedItem, MobileSecurityObject, Namespace, Namespaces,
-    ValidityInfo, ValueDigests, extract_algorithm_from_header,
-    extract_certificate_from_x5chain_header, try_extract_holder_public_key,
-    try_extract_mobile_security_object,
+    ValidityInfo, ValueDigests, extract_certificate_from_x5chain_header,
+    try_extract_holder_public_key, try_extract_mobile_security_object,
 };
 use super::error::FormatterError;
 use super::json_claims::prepare_identifier;
@@ -46,8 +43,7 @@ use super::mdoc_formatter::util::StatusListEncoded;
 use super::model::{
     AuthenticationFn, CredentialClaim, CredentialClaimValue, CredentialData,
     CredentialPresentation, DetailCredential, Features, FormatterCapabilities, IdentifierDetails,
-    IssuedClaimValue, IssuedClaims, PublicKeySource, SelectiveDisclosure, TokenVerifier,
-    VerificationFn,
+    IssuedClaimValue, IssuedClaims, SelectiveDisclosure, TokenVerifier, VerificationFn,
 };
 use super::{CredentialFormatter, MetadataClaimSchema};
 use crate::config::core_config::{
@@ -68,7 +64,6 @@ use crate::model::organisation::Organisation;
 use crate::proto::certificate_validator::{CertificateValidationOptions, CertificateValidator};
 use crate::proto::cose::{CoseSign1, CoseSign1Builder};
 use crate::proto::http_client::HttpClient;
-use crate::proto::jwt::TokenError;
 use crate::provider::credential_formatter::model::{
     ParsedCredential, ParsedCredentialType, TokenStatus,
 };
@@ -836,33 +831,6 @@ fn verify_digests(
     }
 
     Ok(())
-}
-
-pub async fn try_verify_detached_signature_with_provider(
-    device_signature: &coset::CoseSign1,
-    payload: &[u8],
-    external_aad: &[u8],
-    issuer_key: &PublicJwk,
-    verifier: &dyn TokenVerifier,
-) -> Result<(), TokenError> {
-    let sig_data = coset::sig_structure_data(
-        SignatureContext::CoseSign1,
-        device_signature.protected.clone(),
-        None,
-        external_aad,
-        payload,
-    );
-
-    let algorithm = extract_algorithm_from_header(device_signature)?;
-
-    let signature = &device_signature.signature;
-
-    let params = PublicKeySource::Jwk {
-        jwk: Cow::Borrowed(issuer_key),
-    };
-    verifier
-        .verify(params, algorithm, &sig_data, signature)
-        .await
 }
 
 fn try_build_namespaces(claims: IssuedClaims) -> Result<Namespaces, FormatterError> {

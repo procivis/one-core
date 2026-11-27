@@ -434,3 +434,42 @@ PuU9wkYx8IG6Jrrars+e9k+CrW4QoZIk8hZtIK/RMGEU3yg8kjhLWit1TC15F4Y=
     assert_eq!(body["type"].as_str().unwrap(), "CERTIFICATE");
     assert!(body["isRemote"].as_bool().unwrap());
 }
+
+#[tokio::test]
+async fn test_create_remote_certificate_identifier_ed448() {
+    let (context, organisation) = TestContext::new_with_organisation(None).await;
+
+    const PEM_SELF_SIGNED_ED448: &str = r#"-----BEGIN CERTIFICATE-----
+MIIBXTCB3qADAgECAggSNFZ4kKvN7zAFBgMrZXEwDzENMAsGA1UEAwwEdGVzdDAe
+Fw0wMDAxMDEwMDAwMDBaFw0zODAxMDEwMDAwMDBaMA8xDTALBgNVBAMMBHRlc3Qw
+QzAFBgMrZXEDOgACCtLlsKcucgmGJXb8qmOSXI2GxmnpzWO1avc9SMaAF3/xXojR
+aD0aL5mPbpqsLJ9m7jJhVizMEYCjPzA9MAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/
+BAQDAgeAMB0GA1UdDgQWBBQcM19kQWvve8cYUgovoXM0EH5e1jAFBgMrZXEDcwAz
+KhXT1O1wdyMjwl/8wVhrWgA5K2rp1Ke3CiIjTdsRI/C2TmCY9hryYXiXPxzn9XJ+
+xUtcUunBMwD6TwQZxinAm8KbrA0fBfsAZRngzDcdKUUM7uz4nlGkD2VcWUy98hFT
+LVhfv2tyr5QtrNqqiGt0FQA=
+-----END CERTIFICATE-----"#;
+
+    let resp = context
+        .api
+        .identifiers
+        .create_remote(json!({
+            "name": "ed448-cert",
+            "certificates": [{ "chain": PEM_SELF_SIGNED_ED448 }],
+            "organisationId": organisation.id,
+        }))
+        .await;
+
+    assert_eq!(resp.status(), 201);
+    let identifier_id: IdentifierId = resp.json_value().await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let detail = context.api.identifiers.get(&identifier_id).await;
+    assert_eq!(detail.status(), 200);
+    let body = detail.json_value().await;
+    assert_eq!(body["type"].as_str().unwrap(), "CERTIFICATE");
+    assert!(body["isRemote"].as_bool().unwrap());
+}

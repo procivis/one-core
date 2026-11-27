@@ -73,10 +73,10 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success_with_did() {
     assert_eq!(body["issuer"], "did:test:123");
     assert!(body["jwks_uri"].is_null());
     let jwk = &body["jwks"]["keys"][0];
-    assert_eq!(jwk["alg"], "ECDH-ES");
+    assert_eq!(jwk["alg"], "EdDSA");
     assert_eq!(jwk["crv"], "Ed25519");
     assert_eq!(jwk["kty"], "OKP");
-    assert_eq!(jwk["use"], "enc");
+    assert_eq!(jwk["use"], "sig");
     assert!(!jwk["kid"].is_null());
     assert!(!jwk["x"].is_null());
 }
@@ -128,10 +128,10 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success_with_key() {
     assert_eq!(body["issuer"], expected_issuer);
     assert!(body["jwks_uri"].is_null());
     let jwk = &body["jwks"]["keys"][0];
-    assert_eq!(jwk["alg"], "ECDH-ES");
+    assert_eq!(jwk["alg"], "EdDSA");
     assert_eq!(jwk["crv"], "Ed25519");
     assert_eq!(jwk["kty"], "OKP");
-    assert_eq!(jwk["use"], "enc");
+    assert_eq!(jwk["use"], "sig");
     assert!(!jwk["kid"].is_null());
     assert!(!jwk["x"].is_null());
 }
@@ -170,10 +170,10 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success_with_certificate() {
     assert_eq!(body["issuer"], expected_issuer);
     assert!(body["jwks_uri"].is_null());
     let jwk = &body["jwks"]["keys"][0];
-    assert_eq!(jwk["alg"], "ECDH-ES");
+    assert_eq!(jwk["alg"], "EdDSA");
     assert_eq!(jwk["crv"], "Ed25519");
     assert_eq!(jwk["kty"], "OKP");
-    assert_eq!(jwk["use"], "enc");
+    assert_eq!(jwk["use"], "sig");
     assert!(!jwk["kid"].is_null());
     assert!(!jwk["x"].is_null());
 }

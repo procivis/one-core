@@ -1,23 +1,16 @@
 use std::sync::Arc;
 
-use coset::iana::EnumI64;
-use coset::{CoseKey, CoseKeyBuilder, iana};
-use one_crypto::Signer;
-use one_crypto::signer::ed25519::Ed25519Signer;
 use proc_macros::Provider;
 use shared_types::{KeyId, KeyStorageId};
-use standardized_types::jwk::{PrivateJwk, PublicJwk};
+use standardized_types::jwk::PrivateJwk;
 
 use super::secure_element::NativeKeyStorage;
 use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::model::key::Key;
-use crate::provider::key_algorithm::eddsa::{
-    ed25519_public_key_as_jwk, ed25519_public_key_as_multibase,
-};
+use crate::provider::key_algorithm::eddsa::ed25519::Ed25519PublicKeyHandle;
 use crate::provider::key_algorithm::key::{
     KeyHandle, KeyHandleError, SignatureKeyHandle, SignaturePrivateKeyHandle,
-    SignaturePublicKeyHandle,
 };
 use crate::provider::key_storage::KeyStorage;
 use crate::provider::key_storage::error::KeyStorageError;
@@ -69,8 +62,11 @@ impl KeyStorage for RemoteSecureElementKeyProvider {
 
         Ok(KeyHandle::SignatureOnly(
             SignatureKeyHandle::WithPrivateKey {
-                private: Arc::new(handle.clone()),
-                public: Arc::new(handle),
+                private: Arc::new(handle),
+                public: Arc::new(
+                    Ed25519PublicKeyHandle::new(key.public_key.to_owned(), None)
+                        .error_while("creating public key")?,
+                ),
             },
         ))
     }
@@ -119,49 +115,6 @@ impl RemoteSecureElementKeyProvider {
 struct RemoteSecureElementKeyHandle {
     key: Key,
     native_storage: Arc<dyn NativeKeyStorage>,
-}
-
-impl SignaturePublicKeyHandle for RemoteSecureElementKeyHandle {
-    fn as_jwk(&self) -> Result<PublicJwk, KeyHandleError> {
-        ed25519_public_key_as_jwk(&self.key.public_key, None)
-    }
-
-    fn as_multibase(&self) -> Result<String, KeyHandleError> {
-        ed25519_public_key_as_multibase(&self.key.public_key)
-    }
-
-    fn as_raw(&self) -> Vec<u8> {
-        self.key.public_key.clone()
-    }
-
-    fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), KeyHandleError> {
-        Ok(Ed25519Signer.verify(message, signature, &self.key.public_key)?)
-    }
-
-    fn as_der(&self) -> Result<Vec<u8>, KeyHandleError> {
-        Ok(Ed25519Signer::public_key_to_der(&self.key.public_key)?)
-    }
-
-    fn as_cose(&self) -> Result<CoseKey, KeyHandleError> {
-        Ok(CoseKeyBuilder::new_okp_key()
-            .param(
-                iana::Ec2KeyParameter::Crv.to_i64(),
-                ciborium::Value::from(iana::EllipticCurve::Ed25519.to_i64()),
-            )
-            .param(
-                iana::Ec2KeyParameter::X as i64,
-                ciborium::Value::from(self.key.public_key.to_owned()),
-            )
-            .build())
-    }
-
-    fn jose_alg(&self) -> Result<String, KeyHandleError> {
-        Ok("EdDSA".to_string())
-    }
-
-    fn cose_alg(&self) -> Result<coset::iana::Algorithm, KeyHandleError> {
-        Ok(coset::iana::Algorithm::EdDSA)
-    }
 }
 
 #[async_trait::async_trait]

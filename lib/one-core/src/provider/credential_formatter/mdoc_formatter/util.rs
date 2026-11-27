@@ -1,7 +1,7 @@
 use ciborium::Value;
 use ciborium::tag::Required;
 use coset::iana::EnumI64;
-use coset::{AsCborValue, Label, RegisteredLabelWithPrivate, iana};
+use coset::{AsCborValue, Label, iana};
 use ct_codecs::{Base64UrlSafeNoPadding, Encoder};
 use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
@@ -11,7 +11,6 @@ use standardized_types::jwk::{PublicJwk, PublicJwkEc};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::config::core_config::KeyAlgorithmType;
 use crate::error::ContextWithErrorCode;
 use crate::mapper::x509::der_chain_into_pem_chain;
 use crate::proto::certificate_validator::{
@@ -19,7 +18,6 @@ use crate::proto::certificate_validator::{
 };
 use crate::proto::cose::CoseSign1;
 use crate::proto::http_client::HttpClient;
-use crate::proto::jwt::TokenError;
 use crate::provider::credential_formatter::common::resolve_x5u;
 use crate::provider::credential_formatter::error::FormatterError;
 use crate::provider::credential_formatter::model::{
@@ -438,41 +436,6 @@ fn verify_x5t(x5t: &Value, leaf_fingerprint: &str) -> Result<(), FormatterError>
         ));
     }
     Ok(())
-}
-
-pub(crate) fn extract_algorithm_from_header(
-    cose_sign1: &coset::CoseSign1,
-) -> Result<KeyAlgorithmType, TokenError> {
-    let alg = &cose_sign1.protected.header.alg;
-
-    if let Some(RegisteredLabelWithPrivate::Assigned(algorithm)) = alg {
-        // list of cipher suite 1, ISO 18013-5, Table 17
-        Ok(match algorithm {
-            iana::Algorithm::ES256
-            | iana::Algorithm::ESP256
-            | iana::Algorithm::ES384
-            | iana::Algorithm::ESP384
-            | iana::Algorithm::ES512
-            | iana::Algorithm::ESP512
-            | iana::Algorithm::ESB256
-            | iana::Algorithm::ESB320
-            | iana::Algorithm::ESB384
-            | iana::Algorithm::ESB512 => KeyAlgorithmType::Ecdsa,
-            iana::Algorithm::EdDSA | iana::Algorithm::Ed25519 | iana::Algorithm::Ed448 => {
-                KeyAlgorithmType::Eddsa
-            }
-            other => {
-                return Err(TokenError::MissingCOSEAlgorithm(format!(
-                    "Unsupported algorithm: {}",
-                    other.to_i64()
-                )));
-            }
-        })
-    } else {
-        Err(TokenError::MissingCOSEAlgorithm(
-            "No alg header".to_string(),
-        ))
-    }
 }
 
 pub(crate) fn try_extract_mobile_security_object(

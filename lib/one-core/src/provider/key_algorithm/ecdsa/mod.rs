@@ -198,25 +198,31 @@ impl KeyAlgorithm for Ecdsa {
             .ok_or(KeyAlgorithmError::MissingParameter("crv".to_string()))?
             .into();
 
+        let x = cose_key
+            .params
+            .iter()
+            .filter(|(label, _)| label == &coset::Label::Int(iana::Ec2KeyParameter::X.to_i64()))
+            .find_map(|(_, value)| value.as_bytes())
+            .ok_or(KeyAlgorithmError::MissingParameter("x".to_string()))?
+            .to_vec();
+
+        let y = cose_key
+            .params
+            .iter()
+            .filter(|(label, _)| label == &coset::Label::Int(iana::Ec2KeyParameter::Y.to_i64()))
+            .find_map(|(_, value)| value.as_bytes())
+            .ok_or(KeyAlgorithmError::MissingParameter("y".to_string()))?
+            .to_vec();
+
         Ok(if crv == iana::EllipticCurve::P_256.to_i64() as i128 {
-            let x = cose_key
-                .params
-                .iter()
-                .filter(|(label, _)| label == &coset::Label::Int(iana::Ec2KeyParameter::X.to_i64()))
-                .find_map(|(_, value)| value.as_bytes())
-                .ok_or(KeyAlgorithmError::MissingParameter("x".to_string()))?
-                .to_vec();
-
-            let y = cose_key
-                .params
-                .iter()
-                .filter(|(label, _)| label == &coset::Label::Int(iana::Ec2KeyParameter::Y.to_i64()))
-                .find_map(|(_, value)| value.as_bytes())
-                .ok_or(KeyAlgorithmError::MissingParameter("y".to_string()))?
-                .to_vec();
-
             let public_key = P256Signer::parse_public_key_coordinates(&x, &y, true)?;
             P256PublicKeyHandle::new(public_key, None).into_key_handle(None)
+        } else if crv == iana::EllipticCurve::P_384.to_i64() as i128 {
+            let public_key = P384Signer::parse_public_key_coordinates(&x, &y, true)?;
+            P384PublicKeyHandle::new(public_key).into_key_handle()
+        } else if crv == iana::EllipticCurve::P_521.to_i64() as i128 {
+            let public_key = P521Signer::parse_public_key_coordinates(&x, &y, true)?;
+            P521PublicKeyHandle::new(public_key).into_key_handle()
         } else {
             return Err(KeyAlgorithmError::NotSupported(format!("crv: {crv}")));
         })

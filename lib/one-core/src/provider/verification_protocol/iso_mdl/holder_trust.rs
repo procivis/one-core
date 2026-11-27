@@ -15,7 +15,6 @@ use crate::proto::certificate_validator::{
 use crate::proto::cose::CoseSign1;
 use crate::proto::ecosystem_resolver::EcosystemResolver;
 use crate::proto::identifier_creator::{IdentifierCreator, IdentifierName};
-use crate::provider::credential_formatter::mdoc_formatter::try_verify_detached_signature_with_provider;
 use crate::provider::credential_formatter::mdoc_formatter::util::{EmbeddedCbor, cose_header};
 use crate::provider::credential_formatter::model::{
     CertificateDetails, IdentifierDetails, VerificationFn, X5References,
@@ -23,6 +22,7 @@ use crate::provider::credential_formatter::model::{
 use crate::provider::ecosystem::model::ProtocolArtifact;
 use crate::provider::presentation_formatter::mso_mdoc::model::ReaderAuthentication;
 use crate::provider::presentation_formatter::mso_mdoc::session_transcript::SessionTranscript;
+use crate::provider::presentation_formatter::mso_mdoc::try_verify_detached_signature_with_provider;
 use crate::provider::verification_protocol::error::VerificationProtocolError;
 
 pub(super) async fn holder_proof_artifact<'a>(
