@@ -66,8 +66,20 @@ impl CertificateValidatorImpl {
     ) -> Result<bool, Error> {
         let (_, crl) = x509_parser::parse_x509_crl(downloaded_crl)?;
 
-        if let Some(parent) = parent {
-            self.check_crl_signature(&crl, parent, ctx)?;
+        let crl_signer_cert = match parent {
+            // either the parent CA cert
+            Some(parent) => Some(parent),
+            None => {
+                // or the certificate itself if root (self-signed) CA
+                if certificate.is_ca() && certificate.issuer() == certificate.subject() {
+                    Some(certificate)
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(crl_signer_cert) = crl_signer_cert {
+            self.check_crl_signature(&crl, crl_signer_cert, ctx)?;
         }
 
         // check CRL validity
