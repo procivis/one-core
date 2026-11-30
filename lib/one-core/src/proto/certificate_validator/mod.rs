@@ -205,6 +205,9 @@ pub enum CrlMode {
 
 pub enum EnforceKeyUsage {
     DigitalSignature,
+    /// Signature certificates carry digitalSignature and/or nonRepudiation,
+    /// ETSI EN 319 412-2 V2.4.1, Section 4.3.2
+    DigitalSignatureOrNonRepudiation,
     KeyCertSign,
     CRLSign,
 }

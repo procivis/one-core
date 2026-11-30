@@ -593,7 +593,7 @@ impl IdentifierCreatorProto {
             .error_while("parsing PEM chain")?;
 
         validate_subject_public_key(&public_key, &key)?;
-        validate_key_usage(&attributes, &["digitalSignature"])?;
+        validate_signature_key_usage(&attributes)?;
 
         let name = match request.name {
             Some(name) => name,
@@ -848,6 +848,13 @@ fn validate_subject_public_key(
     }
 
     Ok(())
+}
+
+/// Signature certificates carry digitalSignature and/or nonRepudiation,
+/// ETSI EN 319 412-2 V2.4.1, Section 4.3.2
+fn validate_signature_key_usage(attributes: &CertificateX509AttributesDTO) -> Result<(), Error> {
+    validate_key_usage(attributes, &["digitalSignature"])
+        .or_else(|err| validate_key_usage(attributes, &["nonRepudiation"]).map_err(|_| err))
 }
 
 fn validate_key_usage(

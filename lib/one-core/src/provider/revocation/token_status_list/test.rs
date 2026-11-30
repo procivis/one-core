@@ -31,11 +31,13 @@ async fn test_format_status_list_with_deleted_issuer_certificate(
         CertificateState::Revoked
     )]
     state: CertificateState,
+    #[values(KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::ContentCommitment)]
+    key_usage: KeyUsagePurpose,
 ) {
     let mut identifier = dummy_identifier();
     let key = dummy_key();
     let mut params = CertificateParams::default();
-    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+    params.key_usages = vec![key_usage];
     let certificate = Certificate {
         chain: params
             .self_signed(&KeyPair::generate().unwrap())

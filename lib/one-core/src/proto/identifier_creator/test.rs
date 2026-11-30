@@ -1301,6 +1301,50 @@ async fn test_prepare_certificates_missing_signature_key_usage() {
 }
 
 #[tokio::test]
+async fn test_prepare_certificates_non_repudiation_key_usage() {
+    let organisation = dummy_organisation(None);
+
+    let mut identifier = dummy_identifier();
+    identifier.organisation = organisation.clone().into();
+
+    let key = Key {
+        organisation: organisation.clone().into(),
+        ..dummy_key()
+    };
+
+    let mut key_repository = MockKeyRepository::new();
+    key_repository
+        .expect_get_key()
+        .returning(move |_| Ok(key.clone()));
+
+    let mut certificate_validator = MockCertificateValidator::new();
+    certificate_validator
+        .expect_parse_pem_chain()
+        .returning(|_, _| Ok(mock_parsed_certificate("fingerprint", &["nonRepudiation"])));
+
+    let creator = setup_creator(Mocks {
+        key_repository,
+        certificate_validator,
+        ..Default::default()
+    });
+
+    let result = creator
+        .prepare_certificates(
+            &identifier,
+            vec![CreateCertificateRequestDTO {
+                name: None,
+                chain: Some("chain".to_string()),
+                key_id: KeyId::new(),
+                content: None,
+                roles: vec![CertificateRole::AssertionMethod],
+            }],
+        )
+        .await;
+
+    assert_eq!(result.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn test_prepare_certificate_authorities_empty_requests() {
     let creator = setup_creator(Mocks::default());
 

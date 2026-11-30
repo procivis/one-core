@@ -117,6 +117,14 @@ pub(crate) fn validate_required_cert_key_usage(
                     ));
                 }
             }
+            EnforceKeyUsage::DigitalSignatureOrNonRepudiation => {
+                if !key_usage.value.digital_signature() && !key_usage.value.non_repudiation() {
+                    return Err(Error::KeyUsageViolation(
+                        "End-entity certificate_validator missing DigitalSignature or NonRepudiation usage"
+                            .to_string(),
+                    ));
+                }
+            }
             EnforceKeyUsage::KeyCertSign => {
                 if !key_usage.value.key_cert_sign() {
                     return Err(Error::KeyUsageViolation(

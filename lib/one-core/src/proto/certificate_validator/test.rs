@@ -14,7 +14,7 @@ use crate::config::core_config::KeyAlgorithmType;
 use crate::error::{ErrorCode, ErrorCodeMixin};
 use crate::proto::certificate_validator::{
     CertContext, CertSelection, CertificatePurpose, CertificateValidationOptions,
-    CertificateValidator, CertificateValidatorImpl, CrlMode,
+    CertificateValidator, CertificateValidatorImpl, CrlMode, EnforceKeyUsage,
 };
 use crate::proto::http_client::{
     HttpClient, Method, MockHttpClient, Request, RequestBuilder, Response, StatusCode,
@@ -382,6 +382,40 @@ async fn validate_chain_succeeds_when_path_len_constraints_are_satisfied() {
         )
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn validate_chain_enforces_signature_key_usage() {
+    let (ca_cert, ca_key, ca_params) = create_ca_cert(None);
+    let ca_issuer = Issuer::from_params(&ca_params, ca_key);
+    let validator = create_certificate_validator();
+
+    for (key_usage, accepted) in [
+        (KeyUsagePurpose::DigitalSignature, true),
+        (KeyUsagePurpose::ContentCommitment, true),
+        (KeyUsagePurpose::KeyAgreement, false),
+    ] {
+        let mut params = CertificateParams::default();
+        params.key_usages = vec![key_usage];
+        let (leaf_cert, _leaf_key) = create_cert(&mut params, &ca_issuer, &ca_params);
+
+        let result = validator
+            .validate_chain_against_ca_chain(
+                &leaf_cert.pem(),
+                &ca_cert.pem(),
+                CertificateValidationOptions::full_validation(Some(vec![
+                    EnforceKeyUsage::DigitalSignatureOrNonRepudiation,
+                ])),
+                CertSelection::Leaf,
+            )
+            .await;
+
+        if accepted {
+            result.unwrap();
+        } else {
+            assert_eq!(result.unwrap_err().error_code(), ErrorCode::BR_0249);
+        }
+    }
 }
 
 #[tokio::test]

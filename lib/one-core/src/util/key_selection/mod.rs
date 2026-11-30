@@ -96,10 +96,16 @@ impl KeyFilter {
 }
 
 #[derive(Clone, Debug)]
+pub enum KeyUsageFilter {
+    All(Vec<KeyUsagePurpose>),
+    Any(Vec<KeyUsagePurpose>),
+}
+
+#[derive(Clone, Debug)]
 pub struct CertificateFilter {
     id: Option<CertificateId>,
     role: Option<CertificateRole>,
-    key_usage: Option<Vec<KeyUsagePurpose>>,
+    key_usage: Option<KeyUsageFilter>,
     allowed_states: Option<Vec<CertificateState>>,
     allow_deleted: bool,
 }
@@ -124,7 +130,7 @@ impl CertificateFilter {
         }
     }
 
-    pub fn key_usage(usage: Vec<KeyUsagePurpose>) -> Self {
+    pub fn key_usage(usage: KeyUsageFilter) -> Self {
         Self {
             key_usage: Some(usage),
             ..Default::default()
@@ -163,9 +169,14 @@ impl CertificateFilter {
         {
             return false;
         }
-        if let Some(key_usage) = &self.key_usage
-            && !certificate.matches_key_usage(key_usage)
-        {
+        let matches_key_usage = match &self.key_usage {
+            Some(KeyUsageFilter::All(usages)) => certificate.matches_key_usage(usages),
+            Some(KeyUsageFilter::Any(usages)) => usages
+                .iter()
+                .any(|usage| certificate.matches_key_usage(std::slice::from_ref(usage))),
+            None => true,
+        };
+        if !matches_key_usage {
             return false;
         }
         if let Some(allowed_states) = &self.allowed_states

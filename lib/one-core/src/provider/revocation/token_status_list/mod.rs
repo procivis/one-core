@@ -73,7 +73,9 @@ use crate::provider::key_storage::provider::KeyProvider;
 use crate::provider::presentation_formatter::mso_mdoc::try_verify_cose_sign1;
 use crate::provider::provider_directory::InitializationError;
 use crate::repository::revocation_list_repository::RevocationListRepository;
-use crate::util::key_selection::{CertificateFilter, KeyFilter, KeySelection, SelectedKey};
+use crate::util::key_selection::{
+    CertificateFilter, KeyFilter, KeySelection, KeyUsageFilter, SelectedKey,
+};
 use crate::validator::{
     validate_expiration_time, validate_issuance_time, validate_not_before_time,
 };
@@ -826,7 +828,7 @@ impl TokenStatusList {
                     &status_list_issuer_pem_chain,
                     &ca_pem_chain,
                     CertificateValidationOptions::signature_and_revocation(Some(vec![
-                        EnforceKeyUsage::DigitalSignature,
+                        EnforceKeyUsage::DigitalSignatureOrNonRepudiation,
                     ]))
                     .with_purpose(CertificatePurpose::Issuer),
                     CertSelection::Leaf,
@@ -871,8 +873,13 @@ async fn format_status_list_credential(
         ));
     }
 
-    let mut certificate_filter =
-        CertificateFilter::key_usage(vec![KeyUsagePurpose::DigitalSignature]).allow_all_states();
+    // Signature certificates carry digitalSignature and/or nonRepudiation,
+    // ETSI EN 319 412-2 V2.4.1, Section 4.3.2
+    let mut certificate_filter = CertificateFilter::key_usage(KeyUsageFilter::Any(vec![
+        KeyUsagePurpose::DigitalSignature,
+        KeyUsagePurpose::ContentCommitment,
+    ]))
+    .allow_all_states();
     if let Some(certificate) = issuer_certificate {
         // Existing lists must remain signable with their original certificate after removal.
         certificate_filter = certificate_filter
