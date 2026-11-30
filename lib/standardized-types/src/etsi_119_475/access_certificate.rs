@@ -35,10 +35,21 @@ impl CertificatePolicy {
     }
 
     /// The inverse of [`Self::oid`], for identifying a parsed certificate.
+    ///
+    /// Also accepts the policy identifiers of ETSI TS 119 411-8 V1.1.1, Section 5.3
     pub fn from_oid(oid: &[u64]) -> Option<Self> {
-        [Self::NaturalPerson, Self::LegalPerson]
-            .into_iter()
-            .find(|policy| policy.oid() == oid)
+        const NCP_N_EUDIWRP: &[u64] = &[0, 4, 0, 194118, 1, 1];
+        const NCP_L_EUDIWRP: &[u64] = &[0, 4, 0, 194118, 1, 2];
+        const QCP_N_EUDIWRP: &[u64] = &[0, 4, 0, 194118, 1, 3];
+        const QCP_L_EUDIWRP: &[u64] = &[0, 4, 0, 194118, 1, 4];
+
+        match oid {
+            NCP_N_EUDIWRP | QCP_N_EUDIWRP => Some(Self::NaturalPerson),
+            NCP_L_EUDIWRP | QCP_L_EUDIWRP => Some(Self::LegalPerson),
+            _ => [Self::NaturalPerson, Self::LegalPerson]
+                .into_iter()
+                .find(|policy| policy.oid() == oid),
+        }
     }
 }
 
@@ -61,6 +72,18 @@ mod test {
             CertificatePolicy::LegalPerson,
         ] {
             assert_eq!(Some(policy), CertificatePolicy::from_oid(policy.oid()));
+        }
+    }
+
+    #[test]
+    fn certificate_policy_from_eudiwrp_oids() {
+        for (policy, oid) in [
+            (CertificatePolicy::NaturalPerson, [0, 4, 0, 194118, 1, 1]),
+            (CertificatePolicy::LegalPerson, [0, 4, 0, 194118, 1, 2]),
+            (CertificatePolicy::NaturalPerson, [0, 4, 0, 194118, 1, 3]),
+            (CertificatePolicy::LegalPerson, [0, 4, 0, 194118, 1, 4]),
+        ] {
+            assert_eq!(Some(policy), CertificatePolicy::from_oid(&oid));
         }
     }
 
