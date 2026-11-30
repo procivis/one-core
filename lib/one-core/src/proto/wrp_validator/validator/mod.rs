@@ -106,6 +106,7 @@ impl WRPValidator for WRPValidatorImpl {
                 .error_while("building registration certificate token")?;
 
         validate_relying_party_binding(&token.payload, expected_rp_id)?;
+        validate_intended_use_privacy_policy(&token.payload.custom)?;
 
         let issuer = token.header.x5c.ok_or(WRPValidatorError::MissingIssuer)?;
         let issuer_chain = x5c_into_pem_chain(&issuer).error_while("converting chain")?;
@@ -593,6 +594,19 @@ impl<'a> TryFrom<PublicKeySource<'a>> for TrustEntityIdentifier<'a> {
             PublicKeySource::Jwk { jwk } => Ok(Self::Jwk(jwk)),
         }
     }
+}
+
+/// As per ETSI TS 119 475, Annex B.2.7, privacy policy is required when intended use is present
+fn validate_intended_use_privacy_policy(payload: &Payload) -> Result<(), WRPValidatorError> {
+    let has_intended_use = payload.credentials.is_some()
+        || payload.purpose.is_some()
+        || payload.intended_use_id.is_some();
+
+    if has_intended_use && payload.privacy_policy.is_none() {
+        return Err(WRPValidatorError::MissingPrivacyPolicy);
+    }
+
+    Ok(())
 }
 
 fn validate_relying_party_binding(

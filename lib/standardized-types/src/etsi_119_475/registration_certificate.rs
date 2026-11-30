@@ -23,7 +23,8 @@ pub struct Payload {
     #[serde(rename = "srv_description")]
     pub service_descriptions: Vec<Vec<MultiLangString>>,
     pub entitlements: Vec<Entitlement>,
-    pub privacy_policy: Url,
+    /// As per ETSI TS 119 475, Annex B.2.7, must be present for a certificate with intended use
+    pub privacy_policy: Option<Url>,
     pub info_uri: Url,
     pub supervisory_authority: SupervisoryAuthority,
     pub policy_id: Vec<String>,
@@ -217,6 +218,16 @@ mod test {
         let payload: Payload = serde_json::from_str(PAYLOAD).unwrap();
         let serialized = serde_json::to_value(&payload).unwrap();
         similar_asserts::assert_eq!(payload, serde_json::from_value(serialized).unwrap());
+    }
+
+    #[test]
+    fn deserialize_registration_certificate_without_privacy_policy() {
+        let mut document: serde_json::Value = serde_json::from_str(PAYLOAD).unwrap();
+        document.as_object_mut().unwrap().remove("privacy_policy");
+
+        let payload: Payload = serde_json::from_value(document).unwrap();
+
+        assert!(payload.privacy_policy.is_none());
     }
 
     #[test]

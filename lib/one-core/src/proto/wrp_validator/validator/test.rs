@@ -18,7 +18,8 @@ use time::OffsetDateTime;
 use url::Url;
 
 use super::{
-    QUALIFIED_EAA_CATEGORY, TrustEntityIdentifier, WRPValidatorImpl, validate_relying_party_binding,
+    QUALIFIED_EAA_CATEGORY, TrustEntityIdentifier, WRPValidatorImpl,
+    validate_intended_use_privacy_policy, validate_relying_party_binding,
 };
 use crate::model::list_filter::ListFilterCondition;
 use crate::model::trust_collection::{
@@ -632,7 +633,7 @@ fn dummy_payload() -> Payload {
         registry_uri: Url::parse("https://registry.example.com").unwrap(),
         service_descriptions: vec![],
         entitlements: vec![],
-        privacy_policy: Url::parse("https://example.com/privacy").unwrap(),
+        privacy_policy: Some(Url::parse("https://example.com/privacy").unwrap()),
         info_uri: Url::parse("https://example.com/info").unwrap(),
         supervisory_authority: SupervisoryAuthority {
             email: "auth@example.com".to_string(),
@@ -716,6 +717,22 @@ fn test_relying_party_binding_rejects_missing_subject() {
         result,
         Err(WRPValidatorError::AccessRegistrationCertificateMismatch { .. })
     ));
+}
+
+#[test]
+fn test_intended_use_requires_privacy_policy() {
+    let mut payload = dummy_payload();
+    payload.privacy_policy = None;
+    assert!(validate_intended_use_privacy_policy(&payload).is_ok());
+
+    payload.purpose = Some(vec![]);
+    assert!(matches!(
+        validate_intended_use_privacy_policy(&payload),
+        Err(WRPValidatorError::MissingPrivacyPolicy)
+    ));
+
+    payload.privacy_policy = Some(Url::parse("https://example.com/privacy").unwrap());
+    assert!(validate_intended_use_privacy_policy(&payload).is_ok());
 }
 
 #[test]

@@ -273,7 +273,7 @@ mod test {
                 registry_uri: Url::parse("https://example.com").unwrap(),
                 service_descriptions: vec![],
                 entitlements: vec![],
-                privacy_policy: Url::parse("https://example.com").unwrap(),
+                privacy_policy: Some(Url::parse("https://example.com").unwrap()),
                 info_uri: Url::parse("https://example.com").unwrap(),
                 supervisory_authority: SupervisoryAuthority {
                     email: "".to_string(),

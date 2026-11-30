@@ -23,7 +23,7 @@ pub(super) fn payload_from_request_data(req: RequestData, status: Status) -> Pay
         registry_uri: req.registry_uri,
         service_descriptions: vec![req.service_description],
         entitlements: req.entitlements,
-        privacy_policy: req.privacy_policy,
+        privacy_policy: Some(req.privacy_policy),
         info_uri: req.info_uri,
         supervisory_authority: req.supervisory_authority,
         policy_id: req.policy_id,

@@ -33,6 +33,8 @@ pub(crate) enum WRPValidatorError {
         expected: String,
         actual: String,
     },
+    #[error("Registration certificate must include privacy policy if intended use is present")]
+    MissingPrivacyPolicy,
     #[error("Invalid registry URL: `{0}`")]
     InvalidRegistryUrl(String),
     #[error("Missing registry key: `{0:?}`")]
@@ -69,6 +71,7 @@ impl ErrorCodeMixin for WRPValidatorError {
             Self::MissingSigningDetails
             | Self::MissingRegistryKey(_)
             | Self::InvalidRegistryUrl(_)
+            | Self::MissingPrivacyPolicy
             | Self::InvalidSigningMethod(_)
             | Self::RegistrationCertificateMissmatch { .. } => ErrorCode::BR_0224,
             Self::URLParsing(_) | Self::FromUtf8Error(_) | Self::JsonError(_) => ErrorCode::BR_0047,

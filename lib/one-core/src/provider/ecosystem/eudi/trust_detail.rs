@@ -361,7 +361,7 @@ fn map_reg_cert(
             name: reg_cert.custom.name,
             support_url: Some(reg_cert.custom.support_uri),
             info_url: Some(reg_cert.custom.info_uri),
-            privacy_policy_url: Some(reg_cert.custom.privacy_policy),
+            privacy_policy_url: reg_cert.custom.privacy_policy,
             email: None,
             phone: None,
             country: reg_cert.custom.country,
