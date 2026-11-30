@@ -92,7 +92,7 @@ use crate::proto::session_provider::NoSessionProvider;
 use crate::proto::transaction_manager::NoTransactionManager;
 use crate::proto::wallet_instance::{
     AttestationCheckResult, IssueWalletAttestationRequest, IssuedWalletUnitAttestations,
-    MockHolderWalletUnitProto, WUARequestParams, WalletUnitStatusCheckResponse,
+    MockHolderWalletUnitProto, StatusCheckResult, WUARequestParams,
 };
 use crate::provider::blob_storage::provider::MockBlobStorageProvider;
 use crate::provider::caching_loader::openid_metadata::MockOpenIDMetadataFetcher;
@@ -5005,7 +5005,7 @@ async fn test_holder_accept_credential_succeeds_with_wallet_unit_id_when_key_att
         )
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Active,
+                status: StatusCheckResult::Active,
                 expiration_date: None,
             })
         });
@@ -6930,7 +6930,7 @@ async fn test_prepare_wallet_attestations_attests_each_key_once() {
         .with(eq("wua"), eq(AttestationType::KeyAttestation))
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Active,
+                status: StatusCheckResult::Active,
                 expiration_date: None,
             })
         });

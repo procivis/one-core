@@ -7,7 +7,7 @@ use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::model::credential_schema::WalletAttestation;
 use crate::model::wallet_attestation::AttestationType;
 use crate::proto::jwt::model::DecomposedJwt;
-use crate::proto::wallet_instance::WalletUnitStatusCheckResponse;
+use crate::proto::wallet_instance::StatusCheckResult;
 use crate::proto::wrp_validator::error::WRPValidatorError;
 use crate::provider::ecosystem::error::{
     EcosystemError, RejectionReason, WalletAttestationRejection,
@@ -77,12 +77,12 @@ impl EudiEcosystem {
             .error_while("checking wallet instance attestation status")?
             .status;
         match status {
-            WalletUnitStatusCheckResponse::Active => Ok(()),
-            WalletUnitStatusCheckResponse::Revoked => Err(
+            StatusCheckResult::Active => Ok(()),
+            StatusCheckResult::Revoked => Err(
                 WalletAttestationRejection::WalletInstanceAttestation(RejectionReason::Revoked)
                     .into(),
             ),
-            WalletUnitStatusCheckResponse::Expired => {
+            StatusCheckResult::Expired => {
                 Err(WalletAttestationRejection::WalletInstanceAttestation(
                     RejectionReason::StatusPeriod,
                 )
@@ -129,13 +129,14 @@ impl EudiEcosystem {
             .error_while("checking key attestation status")?
             .status;
         match status {
-            WalletUnitStatusCheckResponse::Active => Ok(()),
-            WalletUnitStatusCheckResponse::Revoked => {
+            StatusCheckResult::Active => Ok(()),
+            StatusCheckResult::Revoked => {
                 Err(WalletAttestationRejection::KeyAttestation(RejectionReason::Revoked).into())
             }
-            WalletUnitStatusCheckResponse::Expired => Err(
-                WalletAttestationRejection::KeyAttestation(RejectionReason::StatusPeriod).into(),
-            ),
+            StatusCheckResult::Expired => Err(WalletAttestationRejection::KeyAttestation(
+                RejectionReason::StatusPeriod,
+            )
+            .into()),
         }
     }
 }
@@ -318,7 +319,7 @@ mod test {
     fn attestation_status(
         expected_token: String,
         expected_type: AttestationType,
-        status: WalletUnitStatusCheckResponse,
+        status: StatusCheckResult,
     ) -> MockHolderWalletUnitProto {
         let mut wallet_unit_proto = MockHolderWalletUnitProto::new();
         wallet_unit_proto
@@ -342,7 +343,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::WalletInstanceAttestation,
-                WalletUnitStatusCheckResponse::Active,
+                StatusCheckResult::Active,
             ),
         });
 
@@ -368,7 +369,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::WalletInstanceAttestation,
-                WalletUnitStatusCheckResponse::Active,
+                StatusCheckResult::Active,
             ),
         });
 
@@ -393,7 +394,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::KeyAttestation,
-                WalletUnitStatusCheckResponse::Active,
+                StatusCheckResult::Active,
             ),
         });
 
@@ -479,7 +480,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::WalletInstanceAttestation,
-                WalletUnitStatusCheckResponse::Revoked,
+                StatusCheckResult::Revoked,
             ),
         });
 
@@ -512,7 +513,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::KeyAttestation,
-                WalletUnitStatusCheckResponse::Revoked,
+                StatusCheckResult::Revoked,
             ),
         });
 
@@ -545,7 +546,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::KeyAttestation,
-                WalletUnitStatusCheckResponse::Expired,
+                StatusCheckResult::Expired,
             ),
         });
 
@@ -578,7 +579,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::WalletInstanceAttestation,
-                WalletUnitStatusCheckResponse::Active,
+                StatusCheckResult::Active,
             ),
         });
 
@@ -604,7 +605,7 @@ mod test {
             wallet_unit_proto: attestation_status(
                 token.clone(),
                 AttestationType::WalletInstanceAttestation,
-                WalletUnitStatusCheckResponse::Active,
+                StatusCheckResult::Active,
             ),
         });
 

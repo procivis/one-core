@@ -53,7 +53,7 @@ pub(crate) enum IssueWalletAttestationRequest<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Display)]
-pub(crate) enum WalletUnitStatusCheckResponse {
+pub(crate) enum StatusCheckResult {
     Revoked,
     Active,
     Expired,
@@ -61,7 +61,7 @@ pub(crate) enum WalletUnitStatusCheckResponse {
 
 #[derive(Debug, Clone)]
 pub(crate) struct AttestationCheckResult {
-    pub status: WalletUnitStatusCheckResponse,
+    pub status: StatusCheckResult,
     pub expiration_date: Option<OffsetDateTime>,
 }
 
@@ -81,7 +81,7 @@ pub(crate) trait HolderWalletUnitProto: Send + Sync {
     async fn check_wallet_unit_status(
         &self,
         holder_wallet_unit: &Instance,
-    ) -> Result<WalletUnitStatusCheckResponse, Error>;
+    ) -> Result<StatusCheckResult, Error>;
 
     /// Check the revocation status of a wallet attestation (WUA or WIA) against the token
     /// status list it points to. An attestation without a `status` claim counts as active.
@@ -237,7 +237,7 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
         let (status, expiration_date) = match (attestation_status, deprecated_status) {
             (None, None) => {
                 return Ok(AttestationCheckResult {
-                    status: WalletUnitStatusCheckResponse::Active,
+                    status: StatusCheckResult::Active,
                     expiration_date: jwt_expiration,
                 });
             }
@@ -245,7 +245,7 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
             (Some(attestation_status), _) => {
                 if attestation_status.expires_at < crate::clock::now_utc() {
                     return Ok(AttestationCheckResult {
-                        status: WalletUnitStatusCheckResponse::Expired,
+                        status: StatusCheckResult::Expired,
                         expiration_date: Some(attestation_status.expires_at),
                     });
                 }
@@ -308,9 +308,9 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
         Ok(AttestationCheckResult {
             expiration_date,
             status: match revocation_status {
-                RevocationState::Valid => WalletUnitStatusCheckResponse::Active,
+                RevocationState::Valid => StatusCheckResult::Active,
                 RevocationState::Revoked | RevocationState::Suspended { .. } => {
-                    WalletUnitStatusCheckResponse::Revoked
+                    StatusCheckResult::Revoked
                 }
             },
         })
@@ -319,7 +319,7 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
     async fn check_wallet_unit_status(
         &self,
         holder_wallet_unit: &Instance,
-    ) -> Result<WalletUnitStatusCheckResponse, Error> {
+    ) -> Result<StatusCheckResult, Error> {
         let active_attestations = self
             .wallet_attestation_repository
             .get_attestations(ListQuery {
@@ -341,9 +341,9 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
                 .check_attestation_status(&attestation.attestation, attestation.r#type)
                 .await?
                 .status
-                == WalletUnitStatusCheckResponse::Revoked
+                == StatusCheckResult::Revoked
             {
-                return Ok(WalletUnitStatusCheckResponse::Revoked);
+                return Ok(StatusCheckResult::Revoked);
             }
         }
 
@@ -374,8 +374,8 @@ impl HolderWalletUnitProto for HolderWalletUnitProtoImpl {
             .error_while("issuing attestation")?;
 
         match revocation_check_status {
-            IssueWalletAttestationResponse::Active(_) => Ok(WalletUnitStatusCheckResponse::Active),
-            IssueWalletAttestationResponse::Revoked => Ok(WalletUnitStatusCheckResponse::Revoked),
+            IssueWalletAttestationResponse::Active(_) => Ok(StatusCheckResult::Active),
+            IssueWalletAttestationResponse::Revoked => Ok(StatusCheckResult::Revoked),
         }
     }
 

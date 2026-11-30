@@ -21,7 +21,7 @@ use crate::proto::schema_import::MockSchemaImporter;
 use crate::proto::session_provider::NoSessionProvider;
 use crate::proto::trust_collection::MockTrustCollectionManager;
 use crate::proto::verifier_provider_client::MockVerifierProviderClient;
-use crate::proto::wallet_instance::{MockHolderWalletUnitProto, WalletUnitStatusCheckResponse};
+use crate::proto::wallet_instance::{MockHolderWalletUnitProto, StatusCheckResult};
 use crate::proto::wallet_provider_client::MockWalletProviderClient;
 use crate::provider::credential_formatter::model::MockSignatureProvider;
 use crate::provider::key_storage::MockKeyStorage;
@@ -616,7 +616,7 @@ async fn holder_instance_status_check_still_valid() {
     wallet_unit_proto
         .expect_check_wallet_unit_status()
         .once()
-        .return_once(|_| Ok(WalletUnitStatusCheckResponse::Active));
+        .return_once(|_| Ok(StatusCheckResult::Active));
 
     let service = InstanceService {
         instance_repository: Arc::new(holder_wallet_unit_repository),
@@ -671,7 +671,7 @@ async fn holder_instance_status_check_revocation() {
     wallet_unit_proto
         .expect_check_wallet_unit_status()
         .once()
-        .return_once(|_| Ok(WalletUnitStatusCheckResponse::Revoked));
+        .return_once(|_| Ok(StatusCheckResult::Revoked));
 
     holder_wallet_unit_repository
         .expect_update()

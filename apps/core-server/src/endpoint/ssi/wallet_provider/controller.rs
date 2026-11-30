@@ -88,7 +88,7 @@ pub(crate) async fn activate_wallet_unit(
     tag = "ssi",
     summary = "Issues wallet attestations",
     description = indoc::formatdoc! {"
-        Issue wallet app and wallet unit attestations.
+        Issue wallet unit attestations (WIA and KA).
     "},
 )]
 #[deprecated = "Deprecated in favor of POST /ssi/instance/v1/{id}/issue-attestation"]

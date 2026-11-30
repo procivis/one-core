@@ -87,7 +87,7 @@ pub(crate) async fn activate_instance(
     tag = "ssi",
     summary = "Issues instance attestations",
     description = indoc::formatdoc! {"
-        Issue wallet app and wallet unit attestations.
+        Issue wallet unit attestations (WIA and KA).
     "},
 )]
 pub(crate) async fn issue_instance_attestation(

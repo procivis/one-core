@@ -171,7 +171,7 @@ pub(crate) fn validate_pop_issuer(
 
 pub(crate) fn verify_pop_signature(
     pop_token: &DecomposedJwt<OAuthClientAttestationPopCustomClaims>,
-    wallet_unit_attestation: &DecomposedJwt<WalletInstanceAttestationClaims>,
+    wallet_instance_attestation: &DecomposedJwt<WalletInstanceAttestationClaims>,
     key_algorithm_provider: &dyn KeyAlgorithmProvider,
 ) -> Result<(), OID4VCIFinal1_0ServiceError> {
     let (_, alg) = key_algorithm_provider
@@ -181,7 +181,7 @@ pub(crate) fn verify_pop_signature(
             pop_token.header.algorithm
         )))?;
 
-    let jwk = wallet_unit_attestation
+    let jwk = wallet_instance_attestation
         .payload
         .proof_of_possession_key
         .as_ref()

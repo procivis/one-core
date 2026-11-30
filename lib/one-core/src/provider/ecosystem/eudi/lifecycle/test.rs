@@ -19,7 +19,7 @@ use crate::proto::credential_validity_manager::{
 use crate::proto::session_provider::NoSessionProvider;
 use crate::proto::wallet_instance::{
     AttestationCheckResult, Error as WalletInstanceError, MockHolderWalletUnitProto,
-    WalletUnitStatusCheckResponse,
+    StatusCheckResult,
 };
 use crate::proto::wrp_validator::MockWRPValidator;
 use crate::provider::blob_storage::MockBlobStorage;
@@ -258,7 +258,7 @@ async fn test_credential_with_valid_attestations_is_not_revoked() {
         .once()
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Active,
+                status: StatusCheckResult::Active,
                 expiration_date: None,
             })
         });
@@ -289,7 +289,7 @@ async fn test_revoked_wallet_unit_attestation_revokes_the_pid() {
         .with(eq(WUA_TOKEN), eq(AttestationType::KeyAttestation))
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });
@@ -323,7 +323,7 @@ async fn test_revoked_wallet_instance_attestation_revokes_the_pid() {
         )
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });
@@ -361,7 +361,7 @@ async fn test_revoked_wia_revokes_the_whole_batch_once() {
         )
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });
@@ -403,9 +403,9 @@ async fn test_revoked_wua_revokes_only_the_batch_item() {
         .returning(|attestation, _| {
             Ok(AttestationCheckResult {
                 status: if attestation == WUA_TOKEN {
-                    WalletUnitStatusCheckResponse::Revoked
+                    StatusCheckResult::Revoked
                 } else {
-                    WalletUnitStatusCheckResponse::Active
+                    StatusCheckResult::Active
                 },
                 expiration_date: None,
             })
@@ -445,7 +445,7 @@ async fn test_revoked_wia_skips_the_wua_check() {
         )
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });
@@ -528,9 +528,9 @@ async fn test_all_pages_are_checked() {
             checked += 1;
             Ok(AttestationCheckResult {
                 status: if checked == 1 {
-                    WalletUnitStatusCheckResponse::Active
+                    StatusCheckResult::Active
                 } else {
-                    WalletUnitStatusCheckResponse::Revoked
+                    StatusCheckResult::Revoked
                 },
                 expiration_date: None,
             })
@@ -560,7 +560,7 @@ async fn test_pid_that_cannot_be_revoked_is_reported() {
         .once()
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });
@@ -602,7 +602,7 @@ async fn test_batch_parent_that_cannot_be_revoked_is_only_reported() {
         .once()
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });
@@ -648,7 +648,7 @@ async fn test_failed_revocation_does_not_stop_the_check() {
         .times(2)
         .returning(|_, _| {
             Ok(AttestationCheckResult {
-                status: WalletUnitStatusCheckResponse::Revoked,
+                status: StatusCheckResult::Revoked,
                 expiration_date: None,
             })
         });

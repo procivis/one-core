@@ -19,10 +19,10 @@ pub enum ManagedInstanceError {
     WalletUnitRevoked,
     #[error("Minimum refresh time not reached")]
     RefreshTimeNotReached,
-    #[error("Missing wallet unit attestation nonce")]
-    MissingWalletUnitAttestationNonce,
-    #[error("Invalid wallet unit attestation nonce")]
-    InvalidWalletUnitAttestationNonce,
+    #[error("Missing integrity check nonce")]
+    MissingIntegrityCheckNonce,
+    #[error("Invalid integrity check nonce")]
+    InvalidIntegrityCheckNonce,
     #[error("Invalid wallet unit state")]
     InvalidWalletUnitState,
     #[error("Failed to validate app integrity: {0}")]
@@ -59,8 +59,8 @@ pub enum ManagedInstanceError {
     MissingUserIdToken,
     #[error("Invalid user ID token: {0}")]
     InvalidUserIdToken(String),
-    #[error("Missing wallet unit attestation")]
-    MissingWalletUnitAttestation,
+    #[error("Missing app integrity attestation")]
+    MissingAppIntegrityAttestation,
     #[error("Invalid role: {0}")]
     InvalidRole(InstanceRole),
     #[error("User access token required but not provided")]
@@ -81,7 +81,7 @@ impl ErrorCodeMixin for ManagedInstanceError {
             Self::IssuerKeyWithAlgorithmNotFound(_) => ErrorCode::BR_0222,
             Self::WalletUnitRevoked => ErrorCode::BR_0261,
             Self::RefreshTimeNotReached => ErrorCode::BR_0258,
-            Self::MissingWalletUnitAttestationNonce | Self::InvalidWalletUnitAttestationNonce => {
+            Self::MissingIntegrityCheckNonce | Self::InvalidIntegrityCheckNonce => {
                 ErrorCode::BR_0153
             }
             Self::InvalidWalletUnitState => ErrorCode::BR_0265,
@@ -109,7 +109,7 @@ impl ErrorCodeMixin for ManagedInstanceError {
             Self::InvalidRole(_) => ErrorCode::BR_0467,
             Self::MissingUserAccessToken => ErrorCode::BR_0469,
             Self::UserAuthenticationNotSupported => ErrorCode::BR_0473,
-            Self::MissingWalletUnitAttestation => ErrorCode::BR_0451,
+            Self::MissingAppIntegrityAttestation => ErrorCode::BR_0451,
             Self::MappingError(_) => ErrorCode::BR_0047,
             Self::Nested(nested) => nested.error_code(),
         }

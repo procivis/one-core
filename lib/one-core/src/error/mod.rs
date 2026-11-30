@@ -336,7 +336,7 @@ pub enum ErrorCode {
     #[strum(message = "Invalid mdl request")]
     BR_0147,
 
-    #[strum(message = "Invalid wallet instance attestation nonce")]
+    #[strum(message = "Invalid attestation nonce")]
     BR_0153,
 
     #[strum(message = "Key storage not supported for proof request")]
@@ -945,7 +945,7 @@ pub enum ErrorCode {
     #[strum(message = "Wallet unit is not in pending state")]
     BR_0450,
 
-    #[strum(message = "Missing wallet unit attestation")]
+    #[strum(message = "Missing app integrity attestation")]
     BR_0451,
 
     #[strum(message = "Refresh not supported for this credential")]

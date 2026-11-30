@@ -458,18 +458,18 @@ impl ManagedInstanceService {
             let wallet_unit_nonce = wallet_unit
                 .nonce
                 .as_deref()
-                .ok_or(ManagedInstanceError::MissingWalletUnitAttestationNonce)
+                .ok_or(ManagedInstanceError::MissingIntegrityCheckNonce)
                 .error_while("validating nonce")?;
 
             let attestation = request
                 .attestation
                 .as_deref()
-                .ok_or(ManagedInstanceError::MissingWalletUnitAttestation)?;
+                .ok_or(ManagedInstanceError::MissingAppIntegrityAttestation)?;
 
             if wallet_unit.last_modified + reg_params.integrity_check.timeout_seconds
                 < crate::clock::now_utc()
             {
-                let error = ManagedInstanceError::InvalidWalletUnitAttestationNonce;
+                let error = ManagedInstanceError::InvalidIntegrityCheckNonce;
                 self.set_instance_to_error(
                     &wallet_unit,
                     HistoryErrorMetadata {

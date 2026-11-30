@@ -14,7 +14,7 @@ use crate::model::list_filter::ListFilterValue;
 use crate::model::list_query::ListPagination;
 use crate::model::wallet_attestation::AttestationType;
 use crate::proto::credential_validity_manager::dto::ChangeCredentialState;
-use crate::proto::wallet_instance::WalletUnitStatusCheckResponse;
+use crate::proto::wallet_instance::StatusCheckResult;
 use crate::provider::blob_storage::BlobStorage;
 use crate::provider::ecosystem::error::EcosystemError;
 use crate::service::credential::dto::WalletUnitAttestationDTO;
@@ -208,9 +208,8 @@ impl EudiEcosystem {
             .await
             .map(|check_result| check_result.status)
         {
-            Ok(WalletUnitStatusCheckResponse::Revoked) => Ok(true),
-            Ok(WalletUnitStatusCheckResponse::Active)
-            | Ok(WalletUnitStatusCheckResponse::Expired) => Ok(false),
+            Ok(StatusCheckResult::Revoked) => Ok(true),
+            Ok(StatusCheckResult::Active) | Ok(StatusCheckResult::Expired) => Ok(false),
             Err(error) => {
                 tracing::warn!(
                     "Could not check {} status of credential `{}`: {error}",

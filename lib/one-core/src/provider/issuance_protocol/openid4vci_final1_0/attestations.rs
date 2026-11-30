@@ -19,8 +19,7 @@ use crate::model::wallet_attestation::{AttestationType, WalletAttestation};
 use crate::proto::jwt::Jwt;
 use crate::proto::jwt::model::JWTPayload;
 use crate::proto::wallet_instance::{
-    IssueWalletAttestationRequest, WIARequestParams, WUARequestParams,
-    WalletUnitStatusCheckResponse,
+    IssueWalletAttestationRequest, StatusCheckResult, WIARequestParams, WUARequestParams,
 };
 use crate::provider::credential_formatter::model::AuthenticationFn;
 use crate::validator::key_security::match_key_security_level;
@@ -454,7 +453,7 @@ impl OpenID4VCIFinal1_0 {
             .await
             .error_while("checking attestation status")?;
 
-        if check_result.status != WalletUnitStatusCheckResponse::Active {
+        if check_result.status != StatusCheckResult::Active {
             return Err(IssuanceProtocolError::Failed(format!(
                 "Received {} attestation not active: {}",
                 r#type, check_result.status

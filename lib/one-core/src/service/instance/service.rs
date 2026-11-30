@@ -34,7 +34,7 @@ use crate::proto::identifier_creator::{
 use crate::proto::jwt::model::JWTPayload;
 use crate::proto::jwt::{Jwt, JwtPublicKeyInfo};
 use crate::proto::session_provider::SessionExt;
-use crate::proto::wallet_instance::WalletUnitStatusCheckResponse;
+use crate::proto::wallet_instance::StatusCheckResult;
 use crate::proto::wallet_provider_client::dto::MetadataTarget;
 use crate::proto::wallet_provider_client::error::WalletProviderClientError;
 use crate::provider::credential_formatter::model::AuthenticationFn;
@@ -442,7 +442,7 @@ impl InstanceService {
                 .await
             {
                 Ok(result) => Ok((InstanceStatus::Active, None, result.access_certificate)),
-                Err(WalletProviderClientError::WalletUnitNonceExpired) => {
+                Err(WalletProviderClientError::IntegrityCheckNonceExpired) => {
                     Err(HolderInstanceError::WalletUnitRegistrationExpired)
                 }
                 Err(err) if err.error_code() == ErrorCode::BR_0395 => {
@@ -609,7 +609,7 @@ impl InstanceService {
             .await
             .error_while("checking wallet unit status")?;
 
-        if instance_status == WalletUnitStatusCheckResponse::Revoked {
+        if instance_status == StatusCheckResult::Revoked {
             self.instance_repository
                 .update(
                     &id,
@@ -879,7 +879,7 @@ impl InstanceService {
             .await
         {
             Ok(result) => result.access_certificate,
-            Err(WalletProviderClientError::WalletUnitNonceExpired) => {
+            Err(WalletProviderClientError::IntegrityCheckNonceExpired) => {
                 return Err(HolderInstanceError::WalletUnitRegistrationExpired);
             }
             Err(err)

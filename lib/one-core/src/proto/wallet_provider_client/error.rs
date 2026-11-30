@@ -9,8 +9,8 @@ pub enum WalletProviderClientError {
     IntegrityCheckRequired,
     #[error("Integrity check not required")]
     IntegrityCheckNotRequired,
-    #[error("Wallet unit attestation nonce expired")]
-    WalletUnitNonceExpired,
+    #[error("Integrity check nonce expired")]
+    IntegrityCheckNonceExpired,
     #[error("Insufficient security level")]
     InsufficientSecurityLevel,
 
@@ -31,7 +31,7 @@ impl ErrorCodeMixin for WalletProviderClientError {
         match self {
             Self::IntegrityCheckRequired => ErrorCode::BR_0280,
             Self::IntegrityCheckNotRequired => ErrorCode::BR_0281,
-            Self::WalletUnitNonceExpired => ErrorCode::BR_0153,
+            Self::IntegrityCheckNonceExpired => ErrorCode::BR_0153,
             Self::InsufficientSecurityLevel => ErrorCode::BR_0297,
             Self::UnsupportedType(_) | Self::URLError(_) | Self::JsonError(_) => ErrorCode::BR_0264,
             Self::Nested(nested) => nested.error_code(),

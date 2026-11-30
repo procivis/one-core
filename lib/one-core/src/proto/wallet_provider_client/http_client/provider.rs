@@ -97,7 +97,7 @@ impl WalletProviderClient for HTTPWalletProviderClient {
             let error_body: ErrorBody = serde_json::from_slice(&response.body)?;
             match error_body.code {
                 ErrorCode::BR_0153 => {
-                    return Err(WalletProviderClientError::WalletUnitNonceExpired);
+                    return Err(WalletProviderClientError::IntegrityCheckNonceExpired);
                 }
                 ErrorCode::BR_0297 => {
                     return Err(WalletProviderClientError::InsufficientSecurityLevel);
