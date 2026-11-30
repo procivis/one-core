@@ -4,7 +4,6 @@ use one_core::model::claim_schema::ClaimSchema;
 use one_core::model::credential::{
     Credential, CredentialRole, CredentialStateEnum, CredentialType,
 };
-use one_core::model::did::DidType;
 use one_core::model::interaction::InteractionType;
 use one_core::provider::key_algorithm::KeyAlgorithm;
 use one_core::provider::key_algorithm::ecdsa::Ecdsa;
@@ -386,7 +385,6 @@ async fn check_batch_item_rejection(
         .create(
             organisation.clone(),
             TestingDidParams {
-                did_type: Some(DidType::Remote),
                 did: Some(issuer_did.clone()),
                 ..Default::default()
             },

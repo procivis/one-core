@@ -38,7 +38,7 @@ use crate::model::credential::{
 use crate::model::credential_schema::{CredentialSchema, KeyStorageSecurity};
 use crate::model::credential_schema_format::CredentialSchemaFormat;
 use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::ecosystem::EcosystemOutcomes;
 use crate::model::history::{
     History, HistoryAction, HistoryEntityType, HistoryErrorMetadata, HistoryFilterValue,
@@ -151,7 +151,6 @@ async fn generic_credential() -> Credential {
         name: "did1".to_string(),
         organisation: organisation.clone().into(),
         did: "did:example:1".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: vec![RelatedKey {
             role: KeyRole::AssertionMethod,
@@ -348,7 +347,6 @@ async fn generic_credential_list_entity() -> Credential {
                         name: "did1".to_string(),
                         organisation: organisation.clone().into(),
                         did: "did:example:1".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         keys: Default::default(),
                         deactivated: false,
@@ -1650,7 +1648,6 @@ async fn test_create_credential_fails_if_did_is_deactivated() {
         name: "did1".to_string(),
         organisation: organisation.clone(),
         did: "did:example:1".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: true,

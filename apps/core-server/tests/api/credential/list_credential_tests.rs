@@ -1,10 +1,12 @@
 use std::collections::HashSet;
+use std::str::FromStr;
 
 use one_core::model::credential::{
     CredentialListIncludeEntityTypeEnum, CredentialRole, CredentialStateEnum,
 };
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::identifier::IdentifierType;
-use shared_types::CredentialId;
+use shared_types::{CredentialId, DidValue};
 use similar_asserts::assert_eq;
 use sql_data_provider::test_utilities::get_dummy_date;
 use time::format_description::well_known::Rfc3339;
@@ -13,7 +15,9 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::fixtures::sts::{StsSetup, setup_sts};
-use crate::fixtures::{ClaimData, TestingCredentialParams, TestingIdentifierParams};
+use crate::fixtures::{
+    ClaimData, TestingCredentialParams, TestingDidParams, TestingIdentifierParams,
+};
 use crate::utils::api_clients::credentials::Filters;
 use crate::utils::api_clients::http_client;
 use crate::utils::context::TestContext;
@@ -1566,7 +1570,7 @@ async fn test_get_list_credential_filter_by_schema_ids() {
 #[tokio::test]
 async fn test_get_list_credential_sorted_by_issuer_paginated() {
     // GIVEN
-    let (context, organisation, did, ..) = TestContext::new_with_did(None).await;
+    let (context, organisation, _, _, key) = TestContext::new_with_did(None).await;
     let credential_schema = context
         .db
         .credential_schemas
@@ -1575,13 +1579,36 @@ async fn test_get_list_credential_sorted_by_issuer_paginated() {
 
     let mut credentials = vec![];
     for issuer_name in ["issuer-b", "issuer-a"] {
+        let did = context
+            .db
+            .dids
+            .create(
+                organisation.clone(),
+                TestingDidParams {
+                    keys: Some(vec![
+                        RelatedKey {
+                            role: KeyRole::AssertionMethod,
+                            key: key.to_owned(),
+                            reference: "1".to_string(),
+                        },
+                        RelatedKey {
+                            role: KeyRole::Authentication,
+                            key: key.to_owned(),
+                            reference: "1".to_string(),
+                        },
+                    ]),
+                    did: Some(DidValue::from_str(&format!("did:key:zDna{issuer_name}")).unwrap()),
+                    ..Default::default()
+                },
+            )
+            .await;
         let identifier = context
             .db
             .identifiers
             .create(
                 &organisation,
                 TestingIdentifierParams {
-                    did: Some(did.clone()),
+                    did: Some(did),
                     r#type: Some(IdentifierType::Did),
                     name: Some(issuer_name.to_string()),
                     ..Default::default()
@@ -1637,7 +1664,7 @@ async fn test_get_list_credential_sorted_by_issuer_paginated() {
 #[tokio::test]
 async fn test_get_list_credential_filter_by_issuers() {
     // GIVEN
-    let (context, organisation, did, identifier, ..) = TestContext::new_with_did(None).await;
+    let (context, organisation, _, identifier, key) = TestContext::new_with_did(None).await;
     let credential_schema = context
         .db
         .credential_schemas
@@ -1656,13 +1683,36 @@ async fn test_get_list_credential_filter_by_issuers() {
         )
         .await;
 
+    let did2 = context
+        .db
+        .dids
+        .create(
+            organisation.clone(),
+            TestingDidParams {
+                keys: Some(vec![
+                    RelatedKey {
+                        role: KeyRole::AssertionMethod,
+                        key: key.to_owned(),
+                        reference: "1".to_string(),
+                    },
+                    RelatedKey {
+                        role: KeyRole::Authentication,
+                        key: key.to_owned(),
+                        reference: "1".to_string(),
+                    },
+                ]),
+                did: Some(DidValue::from_str("did:key:zDna222").unwrap()),
+                ..Default::default()
+            },
+        )
+        .await;
     let identifier2 = context
         .db
         .identifiers
         .create(
             &organisation,
             TestingIdentifierParams {
-                did: Some(did),
+                did: Some(did2),
                 r#type: Some(IdentifierType::Did),
                 ..Default::default()
             },

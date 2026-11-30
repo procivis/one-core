@@ -1,10 +1,9 @@
-use one_dto_mapper::From;
 use serde::{Deserialize, Serialize};
 use shared_types::{DidId, DidMethodId, DidValue, KeyId, OrganisationId};
 use time::OffsetDateTime;
 
 use crate::model::common::GetListResponse;
-use crate::model::did::{Did, DidType, ExactDidFilterColumn, KeyRole};
+use crate::model::did::{ExactDidFilterColumn, KeyRole};
 use crate::service::key::dto::KeyListItemResponseDTO;
 
 #[derive(Clone, Debug)]
@@ -30,9 +29,8 @@ pub struct DidResponseKeysDTO {
     pub capability_delegation: Vec<KeyListItemResponseDTO>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, From)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[from(Did)]
 pub struct DidListItemResponseDTO {
     pub id: DidId,
     #[serde(with = "time::serde::rfc3339")]
@@ -46,6 +44,13 @@ pub struct DidListItemResponseDTO {
     #[serde(rename = "method")]
     pub did_method: DidMethodId,
     pub deactivated: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum DidType {
+    Remote,
+    Local,
 }
 
 pub type GetDidListResponseDTO = GetListResponse<DidListItemResponseDTO>;

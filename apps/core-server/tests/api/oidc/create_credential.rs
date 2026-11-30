@@ -12,7 +12,7 @@ use one_core::model::credential::{
     CredentialFilterValue, CredentialStateEnum, CredentialType, UpdateCredentialRequest,
 };
 use one_core::model::credential_schema::CredentialSchema;
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::identifier::{Identifier, IdentifierType};
 use one_core::model::interaction::InteractionType;
 use one_core::model::key::Key;
@@ -1092,7 +1092,7 @@ async fn issuer_setup_with_key_roles(
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

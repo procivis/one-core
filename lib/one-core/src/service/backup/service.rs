@@ -36,7 +36,7 @@ impl BackupService {
             .copy_db_to(db_copy.path())
             .await
             .error_while("copying DB")?;
-        let unexportable: UnexportableEntitiesResponseDTO = unexportable_entities_to_response_dto(
+        let unexportable = unexportable_entities_to_response_dto(
             self.backup_repository
                 .fetch_unexportable(Some(db_copy.path()))
                 .await
@@ -44,6 +44,7 @@ impl BackupService {
             &self.config,
             self.credential_repository.as_ref(),
             self.formatter_provider.as_ref(),
+            self.identifier_repository.as_ref(),
         )
         .await?;
         self.backup_repository
@@ -183,6 +184,7 @@ impl BackupService {
             &self.config,
             self.credential_repository.as_ref(),
             self.formatter_provider.as_ref(),
+            self.identifier_repository.as_ref(),
         )
         .await
     }

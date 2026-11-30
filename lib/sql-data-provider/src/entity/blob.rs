@@ -6,8 +6,6 @@ use serde::{Deserialize, Serialize};
 use shared_types::{BlobId, CertificateId, IdentifierId, KeyId, OrganisationId};
 use time::OffsetDateTime;
 
-use crate::entity::did::DidType;
-
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "blob_storage")]
 pub struct Model {

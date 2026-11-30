@@ -1,6 +1,7 @@
+use one_core::model::identifier::IdentifierType;
 use similar_asserts::assert_eq;
 
-use crate::fixtures::TestingDidParams;
+use crate::fixtures::{TestingDidParams, TestingIdentifierParams};
 use crate::utils::context::TestContext;
 use crate::utils::field_match::FieldHelpers;
 
@@ -15,6 +16,18 @@ async fn test_get_did_ok() {
             organisation.clone(),
             TestingDidParams {
                 deactivated: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did.clone()),
                 ..Default::default()
             },
         )

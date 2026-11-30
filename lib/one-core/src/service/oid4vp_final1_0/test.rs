@@ -22,7 +22,7 @@ use crate::error::{ErrorCode, ErrorCodeMixin};
 use crate::model::claim_schema::ClaimSchema;
 use crate::model::common::LockType;
 use crate::model::credential::Credential;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::history::{HistoryAction, HistoryEntityType, HistoryMetadata};
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
@@ -576,7 +576,6 @@ async fn test_get_client_metadata_success() {
                         ))
                         .into(),
                         did: "did:example:1".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         keys: vec![RelatedKey {
                             role: KeyRole::KeyAgreement,

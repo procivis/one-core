@@ -33,7 +33,7 @@ use crate::model::credential::{
 use crate::model::credential_schema::{KeyStorageSecurity, WalletAttestation};
 use crate::model::credential_schema_format::CredentialSchemaFormat;
 use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::ecosystem::EcosystemOutcomes;
 use crate::model::history::{
     HistoryAction, HistoryEntityType, HistoryErrorMetadata, HistoryMetadata,
@@ -2005,7 +2005,6 @@ fn dummy_credential(organisation_id: Option<OrganisationId>) -> Credential {
                         last_modified: crate::clock::now_utc(),
                         name: "issuer_did".to_string(),
                         did: "did:key:123".parse().unwrap(),
-                        did_type: DidType::Remote,
                         did_method: "KEY".into(),
                         keys: Default::default(),
                         organisation: dummy_organisation(None).into(),

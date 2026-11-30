@@ -1,7 +1,8 @@
 use one_core::model::did::{KeyRole, RelatedKey};
+use one_core::model::identifier::IdentifierType;
 use similar_asserts::assert_eq;
 
-use crate::fixtures::{TestingDidParams, TestingKeyParams};
+use crate::fixtures::{TestingDidParams, TestingIdentifierParams, TestingKeyParams};
 use crate::utils::api_clients::dids::DidFilters;
 use crate::utils::context::TestContext;
 use crate::utils::field_match::FieldHelpers;
@@ -23,11 +24,36 @@ async fn test_get_did_list_filters_deactivated_dids() {
         .await;
     context
         .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(expected_did.clone()),
+                ..Default::default()
+            },
+        )
+        .await;
+
+    let did = context
+        .db
         .dids
         .create(
             organisation.clone(),
             TestingDidParams {
                 deactivated: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did),
                 ..Default::default()
             },
         )
@@ -122,8 +148,20 @@ async fn test_get_did_list_filters_with_key_filtering() {
             },
         )
         .await;
-
     context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(expected_did.clone()),
+                ..Default::default()
+            },
+        )
+        .await;
+
+    let did = context
         .db
         .dids
         .create(
@@ -140,6 +178,18 @@ async fn test_get_did_list_filters_with_key_filtering() {
         )
         .await;
     context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did),
+                ..Default::default()
+            },
+        )
+        .await;
+    let did = context
         .db
         .dids
         .create(
@@ -158,6 +208,18 @@ async fn test_get_did_list_filters_with_key_filtering() {
                         reference: "2".to_string(),
                     },
                 ]),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did),
                 ..Default::default()
             },
         )
@@ -204,14 +266,38 @@ async fn test_get_did_list_filters_with_did_method_filtering() {
             },
         )
         .await;
-
     context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(expected_did.clone()),
+                ..Default::default()
+            },
+        )
+        .await;
+
+    let did = context
         .db
         .dids
         .create(
             organisation.clone(),
             TestingDidParams {
                 did_method: Some("BAR".into()),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did),
                 ..Default::default()
             },
         )
@@ -306,8 +392,20 @@ async fn test_get_did_list_filters_with_key_id_filtering() {
             },
         )
         .await;
-
     context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(expected_did.clone()),
+                ..Default::default()
+            },
+        )
+        .await;
+
+    let did = context
         .db
         .dids
         .create(
@@ -324,6 +422,18 @@ async fn test_get_did_list_filters_with_key_id_filtering() {
         )
         .await;
     context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did),
+                ..Default::default()
+            },
+        )
+        .await;
+    let did = context
         .db
         .dids
         .create(
@@ -342,6 +452,18 @@ async fn test_get_did_list_filters_with_key_id_filtering() {
                         reference: "2".to_string(),
                     },
                 ]),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did),
                 ..Default::default()
             },
         )

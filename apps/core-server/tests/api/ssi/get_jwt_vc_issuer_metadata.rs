@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::identifier::IdentifierType;
 use serde_json::Value;
 use shared_types::DidValue;
@@ -26,7 +26,6 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success_with_did() {
             organisation.clone(),
             TestingDidParams {
                 did: Some(DidValue::from_str("did:test:123").unwrap()),
-                did_type: Some(DidType::Local),
                 keys: Some(vec![RelatedKey {
                     role: KeyRole::AssertionMethod,
                     key,
@@ -45,6 +44,7 @@ async fn test_get_sd_jwt_vc_issuer_metadata_success_with_did() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

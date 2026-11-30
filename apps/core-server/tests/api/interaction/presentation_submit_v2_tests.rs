@@ -6,7 +6,7 @@ use one_core::model::credential::{
     Clearable, Credential, CredentialFilterValue, CredentialRole, CredentialStateEnum,
     CredentialType, UpdateCredentialRequest,
 };
-use one_core::model::did::{Did, DidType, KeyRole, RelatedKey};
+use one_core::model::did::{Did, KeyRole, RelatedKey};
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierType};
 use one_core::model::interaction::{Interaction, InteractionType};
 use one_core::model::key::Key;
@@ -919,7 +919,7 @@ async fn setup_submittable_presentation_dcql(
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1095,7 +1095,7 @@ async fn create_holder_identifier(
             TestingIdentifierParams {
                 did: Some(holder_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(holder_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1167,7 +1167,7 @@ async fn test_presentation_submit_endpoint_for_openid4vp_dcql_array_claim() {
             TestingIdentifierParams {
                 did: Some(holder_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(holder_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1254,7 +1254,7 @@ async fn test_presentation_submit_endpoint_for_openid4vp_dcql_array_claim() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

@@ -32,7 +32,6 @@ use crate::did::mapper::did_hash;
 use crate::entity::blob::BlobType;
 use crate::entity::credential::{CredentialRole, CredentialType};
 use crate::entity::credential_schema::KeyStorageSecurity;
-use crate::entity::did::DidType;
 use crate::entity::history::{self, HistoryAction, HistoryEntityType};
 use crate::entity::interaction::InteractionType;
 use crate::entity::key_did::KeyRole;
@@ -565,13 +564,11 @@ pub async fn insert_did_key(
         did,
         organisation_id,
         method,
-        DidType::Local,
         None,
     )
     .await
 }
 
-#[expect(clippy::too_many_arguments)]
 pub async fn insert_did(
     database: &DatabaseConnection,
     name: &str,
@@ -579,7 +576,6 @@ pub async fn insert_did(
     did: DidValue,
     organisation_id: OrganisationId,
     method: impl Into<DidMethodId>,
-    did_type: DidType,
     deactivated: impl Into<Option<bool>>,
 ) -> Result<DidId, DbErr> {
     let now = one_core::clock::now_utc();
@@ -591,7 +587,6 @@ pub async fn insert_did(
         created_date: Set(now),
         last_modified: Set(now),
         name: Set(name.to_owned()),
-        type_field: Set(did_type),
         method: Set(method.into()),
         organisation_id: Set(organisation_id),
         deactivated: Set(deactivated.into().unwrap_or_default()),

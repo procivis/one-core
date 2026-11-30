@@ -18,7 +18,7 @@ use crate::model::credential::{
 };
 use crate::model::credential_schema::{CredentialSchema, KeyStorageSecurity, WalletAttestation};
 use crate::model::credential_schema_format::CredentialSchemaFormat;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData, IdentifierState};
 use crate::model::key::Key;
 use crate::proto::credential_validity_manager::{
@@ -226,7 +226,6 @@ fn generic_credential() -> Credential {
         name: "did1".to_string(),
         organisation: organisation.clone().into(),
         did: "did:example:1".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: vec![RelatedKey {
             role: KeyRole::AssertionMethod,

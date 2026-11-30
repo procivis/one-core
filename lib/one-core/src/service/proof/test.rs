@@ -35,7 +35,7 @@ use crate::model::common::LockType;
 use crate::model::credential::{CredentialRole, CredentialStateEnum, CredentialType};
 use crate::model::credential_schema::{CredentialSchema, KeyStorageSecurity, WalletAttestation};
 use crate::model::credential_schema_format::CredentialSchemaFormat;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::history::GetHistoryList;
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
@@ -301,7 +301,6 @@ fn construct_proof_with_state(proof_id: &ProofId, state: ProofStateEnum) -> Proo
                         name: "did".to_string(),
                         organisation: dummy_organisation(None).into(),
                         did: "did:example:123".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         keys: vec![RelatedKey {
                             role: KeyRole::KeyAgreement,
@@ -494,7 +493,6 @@ async fn test_get_proof_exists() {
                         last_modified: crate::clock::now_utc(),
                         name: "did".to_string(),
                         did: "did:example:123".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         organisation: dummy_organisation(None).into(),
                         keys: Default::default(),
@@ -846,7 +844,6 @@ async fn test_get_proof_list_success() {
                         last_modified: crate::clock::now_utc(),
                         name: "did".to_string(),
                         did: "did:example:123".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         organisation: dummy_organisation(None).into(),
                         keys: Default::default(),
@@ -1086,7 +1083,6 @@ async fn test_create_proof_using_invalid_did_method() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "INVALID".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {
@@ -1219,7 +1215,6 @@ async fn test_create_proof_using_identifier() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {
@@ -1467,7 +1462,6 @@ async fn test_create_proof_without_related_key() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {
@@ -1612,7 +1606,6 @@ async fn test_create_proof_with_related_key() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {
@@ -1762,7 +1755,6 @@ async fn test_create_proof_fail_duplicit_transaction_data() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {
@@ -1926,7 +1918,6 @@ async fn test_create_proof_fail_unsupported_wallet_storage_type() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {
@@ -2060,7 +2051,6 @@ async fn test_create_proof_failed_no_key_with_authentication_method_role() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: Default::default(),
@@ -2239,7 +2229,6 @@ async fn test_create_proof_did_deactivated_error() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: Default::default(),
@@ -2405,7 +2394,6 @@ async fn test_create_proof_failed_incompatible_verification_key_storage() {
         last_modified: crate::clock::now_utc(),
         name: "did".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         organisation: dummy_organisation(None).into(),
         keys: vec![RelatedKey {

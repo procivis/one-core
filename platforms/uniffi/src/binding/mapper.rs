@@ -69,7 +69,10 @@ use super::credential_schema::{
     DisclosurePolicyCreateRequestBindingDTO, DisclosurePolicyOptionBindingDTO,
     ImportCredentialSchemaV2ClaimSchemaBindingDTO,
 };
-use super::did::{DidListQueryBindingDTO, DidRequestBindingDTO, DidRequestKeysBindingDTO};
+use super::did::{
+    DidListQueryBindingDTO, DidRequestBindingDTO, DidRequestKeysBindingDTO,
+    SortableDidColumnBindingEnum,
+};
 use super::history::{
     EcosystemOutcomeBindingDTO, EcosystemTrustResultBindingEnum, HistoryErrorMetadataBindingDTO,
     HistoryListItemBindingDTO, HistoryListQueryBindingDTO, HistoryMetadataBinding,
@@ -1258,6 +1261,19 @@ impl From<ShareProofRequestParamsBindingDTO> for ShareProofRequestParamsDTO {
         Self {
             client_id_scheme: convert_inner(value.client_id_scheme),
             ..Default::default()
+        }
+    }
+}
+
+impl From<SortableDidColumnBindingEnum> for SortableDidColumn {
+    fn from(value: SortableDidColumnBindingEnum) -> Self {
+        match value {
+            SortableDidColumnBindingEnum::Name => Self::Name,
+            SortableDidColumnBindingEnum::CreatedDate => Self::CreatedDate,
+            SortableDidColumnBindingEnum::Method => Self::Method,
+            SortableDidColumnBindingEnum::Type => Self::IsRemote,
+            SortableDidColumnBindingEnum::Did => Self::Did,
+            SortableDidColumnBindingEnum::Deactivated => Self::Deactivated,
         }
     }
 }

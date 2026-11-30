@@ -5,6 +5,7 @@ use crate::provider::credential_formatter::provider::CredentialFormatterProvider
 use crate::repository::backup_repository::BackupRepository;
 use crate::repository::credential_repository::CredentialRepository;
 use crate::repository::history_repository::HistoryRepository;
+use crate::repository::identifier_repository::IdentifierRepository;
 use crate::repository::organisation_repository::OrganisationRepository;
 
 pub mod dto;
@@ -19,6 +20,7 @@ pub struct BackupService {
     history_repository: Arc<dyn HistoryRepository>,
     organisation_repository: Arc<dyn OrganisationRepository>,
     credential_repository: Arc<dyn CredentialRepository>,
+    identifier_repository: Arc<dyn IdentifierRepository>,
     formatter_provider: Arc<dyn CredentialFormatterProvider>,
     config: Arc<CoreConfig>,
 }
@@ -29,6 +31,7 @@ impl BackupService {
         history_repository: Arc<dyn HistoryRepository>,
         organisation_repository: Arc<dyn OrganisationRepository>,
         credential_repository: Arc<dyn CredentialRepository>,
+        identifier_repository: Arc<dyn IdentifierRepository>,
         formatter_provider: Arc<dyn CredentialFormatterProvider>,
         config: Arc<CoreConfig>,
     ) -> Self {
@@ -38,6 +41,7 @@ impl BackupService {
             organisation_repository,
             config,
             credential_repository,
+            identifier_repository,
             formatter_provider,
         }
     }

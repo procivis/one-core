@@ -66,7 +66,7 @@ use crate::model::credential_schema::{
 };
 use crate::model::credential_schema_format::CredentialSchemaFormat;
 use crate::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::history::{HistoryAction, HistoryEntityType, HistorySource};
 use crate::model::identifier::{Identifier, IdentifierData, IdentifierState};
 use crate::model::instance::{Instance, InstanceRole, InstanceStatus, WalletProviderType};
@@ -240,7 +240,6 @@ fn generic_credential_did() -> Credential {
         last_modified: now,
         name: "did1".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Remote,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: false,

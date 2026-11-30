@@ -385,7 +385,11 @@ impl IdentifierCreatorProto {
         did: Did,
         request: CreateDidRequestKeysDTO,
     ) -> Result<(), Error> {
-        if did.is_remote() {
+        if did
+            .is_remote(self.identifier_repository.as_ref())
+            .await
+            .error_while("getting did identifier")?
+        {
             return Err(Error::DidCannotBeUpdated(
                 "remote DIDs cannot be updated".to_string(),
             ));

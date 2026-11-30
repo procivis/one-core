@@ -4,7 +4,7 @@ use std::{assert_matches, vec};
 
 use one_core::model::common::SortDirection;
 use one_core::model::credential::CredentialStateEnum;
-use one_core::model::did::{Did, DidType};
+use one_core::model::did::Did;
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierState};
 use one_core::model::list_filter::ListFilterValue;
 use one_core::model::list_query::{ListQuery, ListSorting};
@@ -72,7 +72,6 @@ async fn setup() -> TestSetup {
                 last_modified: get_dummy_date(),
                 name: "did".to_string(),
                 did: "did:test:123".parse().unwrap(),
-                did_type: DidType::Local,
                 did_method: "KEY".into(),
                 deactivated: false,
                 log: None,

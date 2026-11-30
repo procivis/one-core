@@ -6,14 +6,17 @@ use crate::error::ContextWithErrorCode;
 use crate::model::backup::UnexportableEntities;
 use crate::provider::credential_formatter::provider::CredentialFormatterProvider;
 use crate::repository::credential_repository::CredentialRepository;
+use crate::repository::identifier_repository::IdentifierRepository;
 use crate::service::backup::dto::UnexportableEntitiesResponseDTO;
 use crate::service::credential::mapper::credential_detail_response_from_backup;
+use crate::service::did::mapper::did_list_items_from_models;
 
 pub(super) async fn unexportable_entities_to_response_dto(
     entities: UnexportableEntities,
     config: &CoreConfig,
     credential_repository: &dyn CredentialRepository,
     formatter_provider: &dyn CredentialFormatterProvider,
+    identifier_repository: &dyn IdentifierRepository,
 ) -> Result<UnexportableEntitiesResponseDTO, BackupServiceError> {
     let mut credentials = vec![];
 
@@ -33,7 +36,9 @@ pub(super) async fn unexportable_entities_to_response_dto(
     Ok(UnexportableEntitiesResponseDTO {
         credentials,
         keys: convert_inner(entities.keys),
-        dids: convert_inner(entities.dids),
+        dids: did_list_items_from_models(entities.dids, identifier_repository)
+            .await
+            .error_while("converting dids")?,
         identifiers: convert_inner(entities.identifiers),
         history: convert_inner(entities.histories),
         total_credentials: entities.total_credentials,

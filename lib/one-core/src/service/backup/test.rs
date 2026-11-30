@@ -26,6 +26,7 @@ use crate::provider::credential_formatter::provider::MockCredentialFormatterProv
 use crate::repository::backup_repository::MockBackupRepository;
 use crate::repository::credential_repository::MockCredentialRepository;
 use crate::repository::history_repository::MockHistoryRepository;
+use crate::repository::identifier_repository::MockIdentifierRepository;
 use crate::repository::organisation_repository::MockOrganisationRepository;
 use crate::service::test_utilities::{
     dummy_did, dummy_identifier, dummy_key, dummy_organisation, generic_config, get_dummy_date,
@@ -37,6 +38,7 @@ struct Repositories {
     pub history_repository: MockHistoryRepository,
     pub organisation_repository: MockOrganisationRepository,
     pub credential_repository: MockCredentialRepository,
+    pub identifier_repository: MockIdentifierRepository,
     pub formatter_provider: MockCredentialFormatterProvider,
 }
 
@@ -46,6 +48,7 @@ fn setup_service(repositories: Repositories) -> BackupService {
         Arc::new(repositories.history_repository),
         Arc::new(repositories.organisation_repository),
         Arc::new(repositories.credential_repository),
+        Arc::new(repositories.identifier_repository),
         Arc::new(repositories.formatter_provider),
         Arc::new(generic_config().core),
     )
@@ -190,6 +193,11 @@ async fn test_fetch_unexportable() {
         .return_once(move |_| Ok(entities));
 
     repositories
+        .identifier_repository
+        .expect_get_from_did_id()
+        .return_once(|_| Ok(Some(dummy_identifier())));
+
+    repositories
         .formatter_provider
         .expect_get_credential_formatter()
         .return_once(|_| {
@@ -285,6 +293,11 @@ async fn test_backup_flow() {
         });
 
     repositories
+        .identifier_repository
+        .expect_get_from_did_id()
+        .return_once(|_| Ok(Some(dummy_identifier())));
+
+    repositories
         .backup_repository
         .expect_add_history_event()
         .once()
@@ -370,6 +383,11 @@ async fn test_unexportable_credential_protocol_persisted_as_string_and_typed_by_
                 Ok(Arc::new(formatter))
             });
 
+        repositories
+            .identifier_repository
+            .expect_get_from_did_id()
+            .return_once(|_| Ok(Some(dummy_identifier())));
+
         let dto = setup_service(repositories).backup_info().await.unwrap();
 
         // persisted in history metadata as plain string
@@ -407,6 +425,11 @@ async fn test_unexportable_credential_dates_round_trip_through_history_metadata(
                 formatter.expect_revocation_method_id().return_const(None);
                 Ok(Arc::new(formatter))
             });
+
+        repositories
+            .identifier_repository
+            .expect_get_from_did_id()
+            .return_once(|_| Ok(Some(dummy_identifier())));
 
         let dto = setup_service(repositories).backup_info().await.unwrap();
         let json = serde_json::to_value(&dto).unwrap();

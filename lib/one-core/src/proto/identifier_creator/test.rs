@@ -20,7 +20,7 @@ use crate::model::certificate::{
     Certificate, CertificateRole, CertificateState, GetCertificateList,
 };
 use crate::model::common::LockType;
-use crate::model::did::{Did, DidType as DidModelType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData, UpdateIdentifierRequest};
 use crate::model::key::{GetKeyList, Key, KeyStorage};
 use crate::model::localized_text::{LocalizedText, LocalizedTextEntityType, LocalizedTextField};
@@ -1422,6 +1422,14 @@ fn did_repository_for_update(did: Did) -> MockDidRepository {
     repository
 }
 
+fn identifier_repository_with_did(identifier: Option<Identifier>) -> MockIdentifierRepository {
+    let mut repository = MockIdentifierRepository::new();
+    repository
+        .expect_get_from_did_id()
+        .return_once(move |_| Ok(identifier));
+    repository
+}
+
 #[tokio::test]
 async fn test_update_local_did_keys_web() {
     let organisation = dummy_organisation(None);
@@ -1505,6 +1513,7 @@ async fn test_update_local_did_keys_web() {
         key_repository,
         did_method_provider: did_method_provider_with(did_method),
         did_repository,
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         config: generic_config().core,
         ..Default::default()
     });
@@ -1620,6 +1629,7 @@ async fn test_update_local_did_keys_webvh_keeps_update_key() {
         key_repository,
         did_method_provider: did_method_provider_with(did_method),
         did_repository,
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         config: generic_config().core,
         ..Default::default()
     });
@@ -1632,13 +1642,14 @@ async fn test_update_local_did_keys_webvh_keeps_update_key() {
 
 #[tokio::test]
 async fn test_update_local_did_keys_fails_for_remote_did() {
-    let did = Did {
-        did_type: DidModelType::Remote,
-        ..dummy_did()
-    };
+    let did = dummy_did();
 
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(Identifier {
+            is_remote: true,
+            ..dummy_identifier()
+        })),
         config: generic_config().core,
         ..Default::default()
     });
@@ -1660,6 +1671,7 @@ async fn test_update_local_did_keys_fails_for_deactivated_did() {
 
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         config: generic_config().core,
         ..Default::default()
     });
@@ -1687,6 +1699,7 @@ async fn test_update_local_did_keys_fails_when_method_does_not_support_update() 
     let did = dummy_did();
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         did_method_provider: did_method_provider_with(did_method),
         config: generic_config().core,
         ..Default::default()
@@ -1722,6 +1735,7 @@ async fn test_update_local_did_keys_fails_for_remote_key() {
 
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         key_repository,
         did_method_provider: did_method_provider_with(update_capable_did_method(vec![])),
         config: generic_config().core,
@@ -1756,6 +1770,7 @@ async fn test_update_local_did_keys_fails_for_key_of_other_organisation() {
     let did = dummy_did();
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         key_repository,
         did_method_provider: did_method_provider_with(update_capable_did_method(vec![])),
         config: generic_config().core,
@@ -1802,6 +1817,7 @@ async fn test_update_local_did_keys_propagates_did_method_error() {
     // No write expectations: method errors must not change the stored DID.
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         key_algorithm_provider: eddsa_key_algorithm_provider(1),
         key_repository,
         did_method_provider: did_method_provider_with(did_method),
@@ -1847,6 +1863,7 @@ async fn test_update_local_did_keys_rejects_missing_keys(#[case] partially_found
         .return_once(move |_| Ok(if partially_found { vec![key] } else { vec![] }));
     let creator = setup_creator(Mocks {
         did_repository: did_repository_for_update(did.clone()),
+        identifier_repository: identifier_repository_with_did(Some(dummy_identifier())),
         key_repository,
         key_algorithm_provider: eddsa_key_algorithm_provider(usize::from(partially_found)),
         did_method_provider: did_method_provider_with(update_capable_did_method(vec![])),

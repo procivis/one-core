@@ -1,5 +1,4 @@
 use proc_macros::Model;
-use serde::{Deserialize, Serialize};
 use shared_types::{DidId, DidMethodId, DidValue, KeyId, OrganisationId};
 use strum::Display;
 use time::OffsetDateTime;
@@ -10,19 +9,8 @@ use super::list_filter::{ListFilterValue, StringMatch};
 use super::list_query::ListQuery;
 use super::organisation::Organisation;
 use super::relation::{Related, RelatedVec};
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum DidType {
-    Remote,
-    Local,
-}
-
-impl DidType {
-    pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Remote)
-    }
-}
+use crate::repository::error::DataLayerError;
+use crate::repository::identifier_repository::IdentifierRepository;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Display, Hash)]
 #[strum(serialize_all = "camelCase")]
@@ -53,7 +41,6 @@ pub struct Did {
     pub deleted_at: Option<OffsetDateTime>,
     pub name: String,
     pub did: DidValue,
-    pub did_type: DidType,
     pub did_method: DidMethodId,
     pub deactivated: bool,
     pub log: Option<String>,
@@ -63,8 +50,17 @@ pub struct Did {
 }
 
 impl Did {
-    pub fn is_remote(&self) -> bool {
-        self.did_type.is_remote()
+    pub async fn is_remote(
+        &self,
+        identifier_repository: &dyn IdentifierRepository,
+    ) -> Result<bool, DataLayerError> {
+        let Some(identifier) = identifier_repository.get_from_did_id(self.id).await? else {
+            return Err(DataLayerError::MissingRequiredRelation {
+                relation: "did-identifier",
+                id: self.id.to_string(),
+            });
+        };
+        Ok(identifier.is_remote)
     }
 
     /// constructs full verification method identifier for the given key
@@ -78,7 +74,7 @@ pub enum SortableDidColumn {
     Name,
     CreatedDate,
     Method,
-    Type,
+    IsRemote,
     Did,
     Deactivated,
 }
@@ -93,7 +89,7 @@ pub enum ExactDidFilterColumn {
 pub enum DidFilterValue {
     Name(StringMatch),
     Method(DidMethodId),
-    Type(DidType),
+    IsRemote(bool),
     Did(StringMatch),
     OrganisationId(OrganisationId),
     Deactivated(bool),

@@ -269,7 +269,6 @@ pub fn prepare_identifier(
                 last_modified: now,
                 name: format!("did {identifier_id}"),
                 did: did.to_owned(),
-                did_type: crate::model::did::DidType::Remote,
                 did_method,
                 deactivated: false,
                 log: None,

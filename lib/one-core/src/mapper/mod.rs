@@ -506,7 +506,7 @@ mod tests {
     use super::*;
     use crate::model::credential_schema::{KeyStorageSecurity, WalletAttestation};
     use crate::model::credential_schema_format::CredentialSchemaFormat;
-    use crate::model::did::{Did, DidType};
+    use crate::model::did::Did;
     use crate::model::identifier::{IdentifierData, IdentifierState};
     use crate::service::test_utilities::dummy_organisation;
 
@@ -547,7 +547,6 @@ mod tests {
             last_modified: crate::clock::now_utc(),
             name: "IssuerDid".to_string(),
             did: "did:issuer:123".parse().unwrap(),
-            did_type: DidType::Remote,
             did_method: "didMethod".into(),
             deactivated: false,
             keys: Default::default(),

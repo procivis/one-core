@@ -1,5 +1,5 @@
 use one_core::model::credential::{Credential, CredentialRole, CredentialStateEnum};
-use one_core::model::did::{Did, DidType, KeyRole, RelatedKey};
+use one_core::model::did::{Did, KeyRole, RelatedKey};
 use one_core::model::history::HistoryAction;
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierState, IdentifierType};
 use one_core::model::interaction::InteractionType;
@@ -76,7 +76,7 @@ async fn test_revoke_check_failed_if_not_holder_role() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -393,7 +393,6 @@ async fn setup_bitstring_status_list_success(
             TestingDidParams {
                 did_method: Some("KEY".into()),
                 did: Some(issuer_did.parse().unwrap()),
-                did_type: Some(DidType::Local),
                 ..Default::default()
             },
         )
@@ -406,7 +405,7 @@ async fn setup_bitstring_status_list_success(
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -532,7 +531,7 @@ async fn test_revoke_check_mdoc_update() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -692,7 +691,7 @@ async fn test_revoke_check_mdoc_update_invalid() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -853,7 +852,7 @@ async fn test_revoke_check_mdoc_update_force_refresh() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1012,7 +1011,7 @@ async fn test_revoke_check_token_update() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1180,7 +1179,7 @@ async fn test_revoke_check_mdoc_tokens_expired() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1332,7 +1331,7 @@ async fn test_revoke_check_mdoc_fail_to_update_token_valid_mso() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1463,7 +1462,7 @@ async fn test_suspended_to_valid_mdoc() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1658,7 +1657,7 @@ async fn test_suspended_to_suspended_update_failed() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1802,7 +1801,6 @@ async fn test_revoke_check_failed_deleted_credential() {
                         .parse()
                         .unwrap(),
                 ),
-                did_type: Some(DidType::Local),
                 ..Default::default()
             },
         )
@@ -1815,7 +1813,7 @@ async fn test_revoke_check_failed_deleted_credential() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -2507,7 +2505,6 @@ async fn minimal_mdoc_credential(params: serde_json::Value) -> SerializedCredent
                     did: "did:key:z6Mkv3HL52XJNh4rdtnPKPRndGwU8nAuVpE7yFFie5SNxZkX"
                         .parse()
                         .unwrap(),
-                    did_type: DidType::Local,
                     did_method: "KEY".into(),
                     deactivated: false,
                     log: None,
@@ -2516,7 +2513,7 @@ async fn minimal_mdoc_credential(params: serde_json::Value) -> SerializedCredent
                 })
                 .into(),
             ),
-            is_remote: true,
+            is_remote: false,
             state: IdentifierState::Active,
             deleted_at: None,
             autogenerated: false,

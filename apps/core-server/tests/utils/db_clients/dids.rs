@@ -1,7 +1,7 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
-use one_core::model::did::{Did, DidType};
+use one_core::model::did::Did;
 use one_core::model::organisation::Organisation;
 use one_core::repository::did_repository::DidRepository;
 use shared_types::{DidId, DidValue};
@@ -31,7 +31,6 @@ impl DidsDB {
             did: params
                 .did
                 .unwrap_or(DidValue::from_str(&format!("did:test:{did_id}")).unwrap()),
-            did_type: params.did_type.unwrap_or(DidType::Local),
             did_method: params.did_method.unwrap_or("KEY".into()),
             deactivated: params.deactivated.unwrap_or(false),
             keys: params.keys.unwrap_or_default().into(),

@@ -1,4 +1,3 @@
-use one_core::model::did::DidType;
 use shared_types::DidValue;
 use similar_asserts::assert_eq;
 
@@ -22,7 +21,6 @@ async fn test_get_did_tdw_at_existing_endpoint() {
             organisation.clone(),
             TestingDidParams {
                 log: Some(log.clone()),
-                did_type: Some(DidType::Local),
                 did_method: Some("TDW".into()),
                 did: Some(did_value),
                 ..Default::default()
@@ -57,7 +55,6 @@ async fn test_get_did_tdw_content_type_follows_accept_header() {
             organisation.clone(),
             TestingDidParams {
                 log: Some("[]".to_string()),
-                did_type: Some(DidType::Local),
                 did_method: Some("TDW".into()),
                 did: Some(did_value),
                 ..Default::default()
@@ -114,7 +111,6 @@ async fn test_get_did_tdw_success_did_deactivated() {
             organisation.clone(),
             TestingDidParams {
                 log: Some(log.clone()),
-                did_type: Some(DidType::Local),
                 did_method: Some("TDW".into()),
                 did: Some(did_value),
                 deactivated: Some(true),

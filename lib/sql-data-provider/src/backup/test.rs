@@ -26,10 +26,9 @@ use crate::did::mapper::did_hash;
 use crate::entity::certificate::{self, CertificateState};
 use crate::entity::credential::{self, CredentialRole, CredentialState, CredentialType};
 use crate::entity::credential_schema::{self, KeyStorageSecurity};
-use crate::entity::did::{self, DidType};
 use crate::entity::identifier::{self, IdentifierState, IdentifierType};
 use crate::entity::key_did::KeyRole;
-use crate::entity::{claim_schema, key};
+use crate::entity::{claim_schema, did, key};
 use crate::key::mapper::public_key_hash;
 use crate::test_utilities::{
     ClaimInsertInfo, ProofInput, assert_eq_unordered, get_dummy_date,
@@ -189,7 +188,6 @@ async fn insert_did_to_database(
         created_date: Set(get_dummy_date()),
         last_modified: Set(get_dummy_date()),
         name: Set(Uuid::new_v4().to_string()),
-        type_field: Set(DidType::Local),
         method: Set("method".into()),
         organisation_id: Set(organisation_id),
         deactivated: Set(false),

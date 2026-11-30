@@ -13,7 +13,7 @@ use super::dto::{
 use super::error::DidServiceError;
 use crate::config::core_config::KeyAlgorithmType;
 use crate::error::{ErrorCode, ErrorCodeMixin};
-use crate::model::did::{Did, DidType, GetDidList, KeyRole, RelatedKey};
+use crate::model::did::{Did, GetDidList, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::key::Key;
 use crate::proto::identifier_creator::MockIdentifierCreator;
@@ -69,7 +69,6 @@ async fn test_get_did_exists() {
         name: "name".to_string(),
         organisation: dummy_organisation(None).into(),
         did: "did:key:abc".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: vec![RelatedKey {
             role: KeyRole::Authentication,
@@ -99,9 +98,14 @@ async fn test_get_did_exists() {
             .returning(move |_, _| Ok(did_clone.clone()));
     }
 
+    let mut identifier_repository = MockIdentifierRepository::new();
+    identifier_repository
+        .expect_get_from_did_id()
+        .return_once(|_| Ok(Some(dummy_identifier())));
+
     let service = setup_service(
         repository,
-        MockIdentifierRepository::default(),
+        identifier_repository,
         MockIdentifierCreator::default(),
         MockOrganisationRepository::default(),
         MockDidMethod::default(),
@@ -153,7 +157,6 @@ async fn test_get_did_list() {
         name: "name".to_string(),
         organisation: dummy_organisation(Some(organisation_id)).into(),
         did: "did:key:abc".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: false,
@@ -172,9 +175,14 @@ async fn test_get_did_list() {
         });
     }
 
+    let mut identifier_repository = MockIdentifierRepository::new();
+    identifier_repository
+        .expect_get_from_did_id()
+        .return_once(|_| Ok(Some(dummy_identifier())));
+
     let service = setup_service(
         repository,
-        MockIdentifierRepository::default(),
+        identifier_repository,
         MockIdentifierCreator::default(),
         MockOrganisationRepository::default(),
         MockDidMethod::default(),
@@ -271,7 +279,6 @@ async fn test_update_did() {
         name: "name".to_string(),
         organisation: dummy_organisation(None).into(),
         did: "did:web:abc".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: false,
@@ -312,8 +319,7 @@ async fn test_update_did() {
     let mut identifier_repository = MockIdentifierRepository::default();
     identifier_repository
         .expect_get_from_did_id()
-        .once()
-        .return_once(|_| Ok(Some(dummy_identifier())));
+        .returning(|_| Ok(Some(dummy_identifier())));
     identifier_repository
         .expect_update()
         .once()
@@ -341,7 +347,6 @@ async fn test_update_did_fail_reactivation() {
         name: "name".to_string(),
         organisation: dummy_organisation(None).into(),
         did: "did:web:abc".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: true,
@@ -369,9 +374,14 @@ async fn test_update_did_fail_reactivation() {
         move |_, _| Ok(clone.to_owned())
     });
 
+    let mut identifier_repository = MockIdentifierRepository::new();
+    identifier_repository
+        .expect_get_from_did_id()
+        .return_once(|_| Ok(Some(dummy_identifier())));
+
     let service = setup_service(
         did_repository,
-        MockIdentifierRepository::default(),
+        identifier_repository,
         MockIdentifierCreator::default(),
         MockOrganisationRepository::default(),
         did_method,
@@ -429,7 +439,6 @@ async fn test_did_ops_session_org_mismatch() {
         name: "name".to_string(),
         organisation: dummy_organisation(None).into(),
         did: "did:web:abc".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: false,

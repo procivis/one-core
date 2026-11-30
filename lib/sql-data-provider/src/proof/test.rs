@@ -5,7 +5,7 @@ use mockall::predicate::eq;
 use one_core::model::claim::Claim;
 use one_core::model::claim_schema::ClaimSchema;
 use one_core::model::credential::CredentialStateEnum;
-use one_core::model::did::{Did, DidType};
+use one_core::model::did::Did;
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierState};
 use one_core::model::key::Key;
 use one_core::model::list_filter::ListFilterValue;
@@ -403,7 +403,6 @@ async fn test_create_proof_success() {
                         last_modified: get_dummy_date(),
                         name: "verifier".to_string(),
                         did: "did:key:123".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         organisation: dummy_organisation(None).into(),
                         keys: Default::default(),

@@ -334,7 +334,6 @@ async fn setup_empty() -> TestSetup {
         name: "name".to_string(),
         organisation: dummy_organisation(Some(organisation_id)).into(),
         did: "did:key:123".parse().unwrap(),
-        did_type: one_core::model::did::DidType::Local,
         did_method: "KEY".into(),
         keys: Default::default(),
         deactivated: false,

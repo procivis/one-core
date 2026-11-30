@@ -26,7 +26,7 @@ use one_core::model::credential_schema::{
 };
 use one_core::model::credential_schema_format::CredentialSchemaFormat;
 use one_core::model::credential_schema_format_claim_schema::CredentialSchemaFormatClaimSchema;
-use one_core::model::did::{Did, DidType, RelatedKey};
+use one_core::model::did::{Did, RelatedKey};
 use one_core::model::history::HistoryAction;
 use one_core::model::identifier::{Identifier, IdentifierData, IdentifierState, IdentifierType};
 use one_core::model::interaction::{Interaction, InteractionType};
@@ -254,7 +254,6 @@ pub struct TestingDidParams {
     pub last_modified: Option<OffsetDateTime>,
     pub name: Option<String>,
     pub did: Option<DidValue>,
-    pub did_type: Option<DidType>,
     pub did_method: Option<DidMethodId>,
     pub deactivated: Option<bool>,
     pub keys: Option<Vec<RelatedKey>>,
@@ -281,7 +280,6 @@ pub async fn create_did(
         did: params
             .did
             .unwrap_or(DidValue::from_str(&format!("did:test:{did_id}")).unwrap()),
-        did_type: params.did_type.unwrap_or(DidType::Local),
         did_method: params.did_method.unwrap_or("KEY".into()),
         deactivated: params.deactivated.unwrap_or(false),
         keys: params.keys.unwrap_or_default().into(),

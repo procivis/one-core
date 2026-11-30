@@ -5,7 +5,7 @@ use axum::http::Method;
 use one_core::model::blob::BlobType;
 use one_core::model::certificate::CertificateState;
 use one_core::model::credential::{Credential, CredentialRole, CredentialStateEnum};
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::history::{HistoryAction, HistoryEntityType};
 use one_core::model::identifier::{IdentifierState, IdentifierType};
 use one_core::model::interaction::InteractionType;
@@ -1564,7 +1564,7 @@ async fn test_run_retain_proof_check_with_update() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1958,7 +1958,6 @@ async fn test_run_task_holder_check_credential_status_with_params_none_existing_
                         .parse()
                         .unwrap(),
                 ),
-                did_type: Some(DidType::Local),
                 keys: Some(vec![RelatedKey {
                     role: KeyRole::Authentication,
                     key: holder_key.clone(),
@@ -1976,7 +1975,7 @@ async fn test_run_task_holder_check_credential_status_with_params_none_existing_
             TestingIdentifierParams {
                 did: Some(holder_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(holder_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1993,7 +1992,6 @@ async fn test_run_task_holder_check_credential_status_with_params_none_existing_
                         .parse()
                         .unwrap(),
                 ),
-                did_type: Some(DidType::Remote),
                 ..Default::default()
             },
         )
@@ -2006,7 +2004,7 @@ async fn test_run_task_holder_check_credential_status_with_params_none_existing_
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(true),
                 ..Default::default()
             },
         )
@@ -2175,7 +2173,7 @@ async fn test_run_interaction_expiration_check_with_update() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

@@ -10,7 +10,8 @@ use super::dto::{
 };
 use super::error::DidServiceError;
 use super::mapper::{
-    did_update_to_update_request, map_did_model_to_did_web_response, map_did_to_did_keys,
+    did_update_to_update_request, get_did_type, list_response_from_model,
+    map_did_model_to_did_web_response, map_did_to_did_keys, response_from_did,
 };
 use super::validator::validate_deactivation_request;
 use crate::config::core_config::{KeyAlgorithmType, KeyStorageConfig, KeyStorageType};
@@ -29,7 +30,6 @@ use crate::provider::did_method::dto::DidDocumentDTO;
 use crate::provider::key_storage::provider::KeyProvider;
 use crate::repository::error::DataLayerError;
 use crate::service::common_dto::ListQueryDTO;
-use crate::service::did::mapper::response_from_did;
 use crate::validator::throw_if_org_id_not_matching_session;
 
 impl DidService {
@@ -145,7 +145,8 @@ impl DidService {
         throw_if_org_id_not_matching_session(did.organisation.id_ref(), &*self.session_provider)
             .error_while("checking session")?;
 
-        response_from_did(did).await
+        let did_type = get_did_type(&did, &*self.identifier_repository).await?;
+        response_from_did(did, did_type).await
     }
 
     /// Returns list of dids according to query
@@ -168,7 +169,7 @@ impl DidService {
             .await
             .and_then(|list| list.require_count())
             .error_while("getting dids")?;
-        Ok(result.into())
+        list_response_from_model(result, &*self.identifier_repository).await
     }
 
     /// Creates a new did with data provided in arguments
@@ -239,7 +240,13 @@ impl DidService {
         let (did_method, _) = self.did_method_provider.get_did_method(did_method_key)?;
 
         if let Some(deactivated) = request.deactivated {
-            validate_deactivation_request(&did, did_method.as_ref(), deactivated)?;
+            validate_deactivation_request(
+                &did,
+                did_method.as_ref(),
+                deactivated,
+                &*self.identifier_repository,
+            )
+            .await?;
             let keys = map_did_to_did_keys(&did).await?;
             let update = did_method
                 .deactivate(did.id, keys, did.log)

@@ -649,6 +649,7 @@ impl OneCore {
                 data_provider.get_history_repository(),
                 data_provider.get_organisation_repository(),
                 data_provider.get_credential_repository(),
+                data_provider.get_identifier_repository(),
                 credential_formatter_provider.clone(),
                 config.clone(),
             ),

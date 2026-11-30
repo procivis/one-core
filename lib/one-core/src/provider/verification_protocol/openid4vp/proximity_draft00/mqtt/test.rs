@@ -19,7 +19,7 @@ use super::oidc_mqtt_verifier::MqttVerifier;
 use super::{ConfigParams, MqttHolderTransport, generate_session_keys};
 use crate::config::core_config::{Fields, KeyAlgorithmType, TransportType};
 use crate::model::certificate::{Certificate, CertificateRole, CertificateState};
-use crate::model::did::{Did, DidType};
+use crate::model::did::Did;
 use crate::model::identifier::{Identifier, IdentifierData, IdentifierState};
 use crate::proto::certificate_validator::{MockCertificateValidator, ParsedCertificate};
 use crate::proto::identifier_creator::{MockIdentifierCreator, RemoteIdentifierRelation};
@@ -170,7 +170,6 @@ async fn test_handle_invitation_success() {
                 last_modified: crate::clock::now_utc(),
                 name: "did".to_string(),
                 did: did.to_owned(),
-                did_type: DidType::Remote,
                 did_method: "KEY".into(),
                 deactivated: false,
                 keys: Default::default(),

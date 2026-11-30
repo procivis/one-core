@@ -38,7 +38,7 @@ use crate::repository::proof_schema_repository::ProofSchemaRepository;
 use crate::service::certificate::dto::CertificateResponseDTO;
 use crate::service::certificate::mapper::certificate_to_response_dto;
 use crate::service::common_dto::{BoundedB64Image, ListQueryDTO};
-use crate::service::did::dto::CreateDidRequestDTO;
+use crate::service::did::dto::{CreateDidRequestDTO, DidType};
 use crate::service::did::mapper::response_from_did;
 
 async fn map_certificates(
@@ -74,8 +74,14 @@ pub(super) async fn identifier_to_response_dto(
     let mut certificate_authorities = None;
     match &value.data {
         IdentifierData::Did(identifier_did) => {
+            let did_type = if value.is_remote {
+                DidType::Remote
+            } else {
+                DidType::Local
+            };
+
             did = Some(
-                response_from_did(identifier_did.as_ref().await?.to_owned())
+                response_from_did(identifier_did.as_ref().await?.to_owned(), did_type)
                     .await
                     .error_while("converting did")?,
             );

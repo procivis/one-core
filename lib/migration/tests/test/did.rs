@@ -13,7 +13,6 @@ async fn test_db_schema_did() {
         "did",
         "did_hash",
         "name",
-        "type",
         "method",
         "organisation_id",
         "deactivated",
@@ -75,10 +74,6 @@ async fn test_db_schema_did() {
         .nullable(false)
         .default(None);
     did.column("name")
-        .r#type(ColumnType::String(None))
-        .nullable(false)
-        .default(None);
-    did.column("type")
         .r#type(ColumnType::String(None))
         .nullable(false)
         .default(None);

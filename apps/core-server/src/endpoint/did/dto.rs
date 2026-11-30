@@ -25,8 +25,8 @@ pub(crate) type GetDidQuery =
 /// Whether a DID was locally created or is the DID of a remote wallet.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, ToSchema, Into, From)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-#[from("one_core::model::did::DidType")]
-#[into("one_core::model::did::DidType")]
+#[from("one_core::service::did::dto::DidType")]
+#[into("one_core::service::did::dto::DidType")]
 pub(crate) enum DidType {
     Remote,
     Local,
@@ -147,9 +147,8 @@ pub(crate) struct CreateDidRequestKeysRestDTO {
     pub capability_delegation: Vec<KeyId>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, ToSchema, Into)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-#[into("one_core::model::did::SortableDidColumn")]
 pub(crate) enum SortableDidColumnRestDTO {
     Name,
     CreatedDate,

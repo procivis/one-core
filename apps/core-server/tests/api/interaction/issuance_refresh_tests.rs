@@ -3,7 +3,6 @@ use std::collections::HashSet;
 
 use one_core::model::claim_schema::ClaimSchema;
 use one_core::model::credential::{Credential, CredentialFilterValue, CredentialStateEnum};
-use one_core::model::did::DidType;
 use one_core::model::history::HistoryAction;
 use one_core::model::interaction::InteractionType;
 use one_core::model::list_filter::ListFilterValue;
@@ -176,7 +175,6 @@ async fn check_issuance_refresh_translations(metadata_available: bool) {
         .create(
             organisation.clone(),
             TestingDidParams {
-                did_type: Some(DidType::Remote),
                 did: Some(issuer_did.clone()),
                 ..Default::default()
             },
@@ -390,7 +388,6 @@ async fn check_issuance_refresh(offer: RefreshOffer) {
         .create(
             organisation.clone(),
             TestingDidParams {
-                did_type: Some(DidType::Remote),
                 did: Some(issuer_did.clone()),
                 ..Default::default()
             },

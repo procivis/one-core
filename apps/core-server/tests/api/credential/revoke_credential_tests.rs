@@ -2,7 +2,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use one_core::model::credential::{CredentialStateEnum, CredentialType};
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::history::HistoryAction;
 use one_core::model::identifier::{Identifier, IdentifierType};
 use one_core::model::organisation::Organisation;
@@ -56,7 +56,7 @@ async fn test_revoke_credential_with_bitstring_status_list_success() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -137,7 +137,7 @@ async fn test_revoke_credential_with_webhook() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -236,7 +236,7 @@ async fn test_revoke_credential_deleted() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -265,7 +265,7 @@ async fn test_revoke_credential_deleted() {
             TestingIdentifierParams {
                 did: Some(holder_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(holder_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -341,7 +341,7 @@ async fn test_revoke_credential_fails_when_expired() {
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -727,7 +727,7 @@ async fn did_issuer(context: &TestContext, organisation: &Organisation) -> Ident
             TestingIdentifierParams {
                 did: Some(issuer_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(issuer_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

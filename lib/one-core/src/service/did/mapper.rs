@@ -1,17 +1,16 @@
 use std::collections::HashMap;
 
-use one_dto_mapper::convert_inner;
 use shared_types::{DidId, DidValue, KeyId};
 use time::OffsetDateTime;
 
 use super::dto::{
     CreateDidRequestDTO, DidFilterParamsDTO, DidListItemResponseDTO, DidResponseDTO,
-    DidResponseKeysDTO, GetDidListResponseDTO,
+    DidResponseKeysDTO, DidType, GetDidListResponseDTO,
 };
 use super::error::DidServiceError;
+use crate::error::ContextWithErrorCode;
 use crate::model::did::{
-    Did, DidFilterValue, DidType, ExactDidFilterColumn, GetDidList, KeyRole, RelatedKey,
-    UpdateDidRequest,
+    Did, DidFilterValue, ExactDidFilterColumn, GetDidList, KeyRole, RelatedKey, UpdateDidRequest,
 };
 use crate::model::key::Key;
 use crate::model::list_filter::{
@@ -21,9 +20,29 @@ use crate::model::organisation::Organisation;
 use crate::model::relation::Related;
 use crate::provider::did_method::dto::{DidDocumentDTO, DidVerificationMethodDTO};
 use crate::provider::did_method::{DidCreated, DidKeys, DidUpdate};
+use crate::repository::identifier_repository::IdentifierRepository;
 use crate::service::key::dto::KeyListItemResponseDTO;
 
-pub(crate) async fn response_from_did(value: Did) -> Result<DidResponseDTO, DidServiceError> {
+pub(super) async fn get_did_type(
+    did: &Did,
+    identifier_repository: &dyn IdentifierRepository,
+) -> Result<DidType, DidServiceError> {
+    Ok(
+        match did
+            .is_remote(identifier_repository)
+            .await
+            .error_while("getting did identifier")?
+        {
+            true => DidType::Remote,
+            false => DidType::Local,
+        },
+    )
+}
+
+pub(crate) async fn response_from_did(
+    value: Did,
+    did_type: DidType,
+) -> Result<DidResponseDTO, DidServiceError> {
     let keys = value.keys.as_ref().await?;
     let filter_keys = |role: KeyRole| -> Vec<KeyListItemResponseDTO> {
         keys.iter()
@@ -32,14 +51,16 @@ pub(crate) async fn response_from_did(value: Did) -> Result<DidResponseDTO, DidS
             .collect()
     };
 
+    let organisation_id = value.organisation.id();
+
     Ok(DidResponseDTO {
         id: value.id,
         created_date: value.created_date,
         last_modified: value.last_modified,
         name: value.name,
-        organisation_id: Some(value.organisation.id()),
+        organisation_id: Some(organisation_id),
         did: value.did,
-        did_type: value.did_type,
+        did_type,
         did_method: value.did_method,
         keys: DidResponseKeysDTO {
             authentication: filter_keys(KeyRole::Authentication),
@@ -52,14 +73,43 @@ pub(crate) async fn response_from_did(value: Did) -> Result<DidResponseDTO, DidS
     })
 }
 
-impl From<GetDidList<u64>> for GetDidListResponseDTO {
-    fn from(value: GetDidList<u64>) -> Self {
-        Self {
-            values: convert_inner(value.values),
-            total_pages: value.total_pages,
-            total_items: value.total_items,
-        }
+async fn list_response_from_did(
+    value: Did,
+    identifier_repository: &dyn IdentifierRepository,
+) -> Result<DidListItemResponseDTO, DidServiceError> {
+    let did_type = get_did_type(&value, identifier_repository).await?;
+    Ok(DidListItemResponseDTO {
+        id: value.id,
+        created_date: value.created_date,
+        last_modified: value.last_modified,
+        name: value.name,
+        did: value.did,
+        did_type,
+        did_method: value.did_method,
+        deactivated: value.deactivated,
+    })
+}
+
+pub(super) async fn list_response_from_model(
+    value: GetDidList<u64>,
+    identifier_repository: &dyn IdentifierRepository,
+) -> Result<GetDidListResponseDTO, DidServiceError> {
+    Ok(GetDidListResponseDTO {
+        values: did_list_items_from_models(value.values, identifier_repository).await?,
+        total_pages: value.total_pages,
+        total_items: value.total_items,
+    })
+}
+
+pub(crate) async fn did_list_items_from_models(
+    models: Vec<Did>,
+    identifier_repository: &dyn IdentifierRepository,
+) -> Result<Vec<DidListItemResponseDTO>, DidServiceError> {
+    let mut result = Vec::with_capacity(models.len());
+    for did in models {
+        result.push(list_response_from_did(did, identifier_repository).await?);
     }
+    Ok(result)
 }
 
 pub(crate) fn related_keys_from_did_keys(
@@ -128,7 +178,6 @@ pub(crate) fn did_from_did_request(
         name: request.name,
         organisation,
         did: did_create.did,
-        did_type: DidType::Local,
         did_method: request.did_method,
         keys: keys.into(),
         deactivated: false,
@@ -244,7 +293,9 @@ impl From<DidFilterParamsDTO> for ListFilterCondition<DidFilterValue> {
             })
         });
 
-        let r#type = value.r#type.map(DidFilterValue::Type);
+        let is_remote = value
+            .r#type
+            .map(|r#type| DidFilterValue::IsRemote(r#type == DidType::Remote));
         let deactivated = value.deactivated.map(DidFilterValue::Deactivated);
 
         let key_algorithms = value.key_algorithms.map(|values| {
@@ -263,7 +314,7 @@ impl From<DidFilterParamsDTO> for ListFilterCondition<DidFilterValue> {
         let key_ids = value.key_ids.map(DidFilterValue::KeyIds);
 
         organisation_id
-            & r#type
+            & is_remote
             & (name | did_value)
             & deactivated
             & key_algorithms

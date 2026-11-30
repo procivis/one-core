@@ -5,7 +5,7 @@ use ct_codecs::{Base64UrlSafeNoPadding, Encoder};
 use futures::future::join_all;
 use one_core::model::certificate::CertificateRole;
 use one_core::model::credential::{Credential, CredentialStateEnum};
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::identifier::IdentifierType;
 use shared_types::CredentialId;
 use similar_asserts::assert_eq;
@@ -499,7 +499,7 @@ async fn test_create_credential_with_issuer_key() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -578,7 +578,7 @@ async fn test_fail_to_create_credential_invalid_key_role() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

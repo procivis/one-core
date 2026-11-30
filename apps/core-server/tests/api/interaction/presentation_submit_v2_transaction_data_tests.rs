@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use ct_codecs::{Base64UrlSafeNoPadding, Decoder, Encoder};
 use one_core::model::credential::{Credential, CredentialRole, CredentialStateEnum};
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::identifier::{Identifier, IdentifierType};
 use one_core::model::interaction::{Interaction, InteractionType};
 use one_core::model::key::Key;
@@ -206,7 +206,7 @@ async fn setup_submittable_mdoc_with_transaction_data(
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -369,7 +369,7 @@ async fn create_holder_identifier(
             TestingIdentifierParams {
                 did: Some(holder_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(holder_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

@@ -4,7 +4,7 @@ use std::str::FromStr;
 use core_server::ServerConfig;
 use one_core::config::core_config::AppConfig;
 use one_core::model::certificate::{Certificate, CertificateRole, CertificateState};
-use one_core::model::did::{Did, DidType, KeyRole, RelatedKey};
+use one_core::model::did::{Did, KeyRole, RelatedKey};
 use one_core::model::identifier::{Identifier, IdentifierType};
 use one_core::model::key::Key;
 use one_core::model::organisation::Organisation;
@@ -158,7 +158,7 @@ impl TestContext {
                 TestingIdentifierParams {
                     did: Some(did.clone()),
                     r#type: Some(IdentifierType::Did),
-                    is_remote: Some(did.did_type == DidType::Remote),
+                    is_remote: Some(false),
                     ..Default::default()
                 },
             )

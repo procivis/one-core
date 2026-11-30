@@ -14,7 +14,7 @@ use sea_orm::{ColumnTrait, EntityTrait, JoinType, QueryFilter, RelationTrait};
 use sha2::{Digest, Sha256};
 use shared_types::{DidId, DidValue, KeyId};
 
-use crate::entity::{did, key, key_did};
+use crate::entity::{did, identifier, key, key_did};
 use crate::list_query_generic::{
     ColumnSortingBehavior, IntoFilterCondition, IntoJoinRelations, IntoSortingColumn, JoinRelation,
     get_equals_condition, get_string_match_condition,
@@ -27,7 +27,7 @@ impl IntoSortingColumn for SortableDidColumn {
             Self::Name => ColumnSortingBehavior::case_insensitive(did::Column::Name),
             Self::CreatedDate => ColumnSortingBehavior::default(did::Column::CreatedDate),
             Self::Method => ColumnSortingBehavior::default(did::Column::Method),
-            Self::Type => ColumnSortingBehavior::default(did::Column::TypeField),
+            Self::IsRemote => ColumnSortingBehavior::default(identifier::Column::IsRemote),
             Self::Did => ColumnSortingBehavior::case_insensitive(did::Column::Did),
             Self::Deactivated => ColumnSortingBehavior::default(did::Column::Deactivated),
         }
@@ -39,8 +39,8 @@ impl IntoFilterCondition for DidFilterValue {
         match self {
             Self::Name(string_match) => get_string_match_condition(did::Column::Name, string_match),
             Self::Method(method) => get_equals_condition(did::Column::Method, method),
-            Self::Type(r#type) => {
-                get_equals_condition(did::Column::TypeField, did::DidType::from(r#type))
+            Self::IsRemote(is_remote) => {
+                get_equals_condition(identifier::Column::IsRemote, is_remote)
             }
             Self::Did(string_match) => get_string_match_condition(did::Column::Did, string_match),
             Self::OrganisationId(organisation_id) => {
@@ -112,7 +112,6 @@ impl From<Did> for did::ActiveModel {
             created_date: Set(value.created_date),
             last_modified: Set(value.last_modified),
             name: Set(value.name),
-            type_field: Set(value.did_type.into()),
             method: Set(value.did_method),
             organisation_id: Set(value.organisation.id()),
             deactivated: Set(value.deactivated),
@@ -136,7 +135,6 @@ pub(crate) fn did_from_model(
         deleted_at: model.deleted_at,
         name: model.name,
         did: model.did,
-        did_type: model.type_field.into(),
         did_method: model.method,
         organisation: Related::new(model.organisation_id, organisation_repository.to_owned()),
         keys: RelatedVec::new(DidKeysLoader {

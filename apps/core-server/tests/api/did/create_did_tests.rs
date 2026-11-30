@@ -1,6 +1,5 @@
 use std::str::FromStr;
 
-use one_core::model::did::DidType;
 use similar_asserts::assert_eq;
 
 use crate::api_oidc_tests::common::eddsa_key_2;
@@ -40,7 +39,6 @@ async fn test_create_did_key_ecdsa_success() {
     let resp = resp.json_value().await;
     let did = context.db.dids.get(&resp["id"].parse()).await;
     assert_eq!(did.did_method, "KEY".into());
-    assert_eq!(did.did_type, DidType::Local);
     assert!(did.did.as_str().starts_with("did:key:zDn"));
     let keys = did.keys.as_ref().await.unwrap();
     assert_eq!(keys.len(), 5);
@@ -107,7 +105,6 @@ async fn test_create_did_key_eddsa_success() {
     let resp = resp.json_value().await;
     let did = context.db.dids.get(&resp["id"].parse()).await;
     assert_eq!(did.did_method, "KEY".into());
-    assert_eq!(did.did_type, DidType::Local);
     assert!(did.did.as_str().starts_with("did:key:z6Mk"));
     let keys = did.keys.as_ref().await.unwrap();
     assert_eq!(keys.len(), 5);
@@ -177,7 +174,6 @@ async fn test_create_did_web_success() {
     let resp = resp.json_value().await;
     let did = context.db.dids.get(&resp["id"].parse()).await;
     assert_eq!(did.did_method, "WEB".into());
-    assert_eq!(did.did_type, DidType::Local);
     assert!(did.did.as_str().starts_with("did:web"));
     let keys = did.keys.as_ref().await.unwrap();
     assert_eq!(keys.len(), 5);
@@ -226,7 +222,6 @@ async fn test_create_did_web_mixed_keys() {
     let resp = resp.json_value().await;
     let did = context.db.dids.get(&resp["id"].parse()).await;
     assert_eq!(did.did_method, "WEB".into());
-    assert_eq!(did.did_type, DidType::Local);
     assert!(did.did.as_str().starts_with("did:web"));
     let keys = did.keys.as_ref().await.unwrap();
     assert_eq!(keys.len(), 7);
@@ -260,7 +255,6 @@ async fn test_create_did_jwk_success() {
     let resp = resp.json_value().await;
     let did = context.db.dids.get(&resp["id"].parse()).await;
     assert_eq!(did.did_method, "JWK".into());
-    assert_eq!(did.did_type, DidType::Local);
     assert!(did.did.as_str().starts_with("did:jwk"));
     let keys = did.keys.as_ref().await.unwrap();
     assert_eq!(keys.len(), 5);
@@ -456,7 +450,6 @@ async fn test_create_did_tdw_success() {
 
     let did = context.db.dids.get(&resp["id"].parse()).await;
     assert_eq!(did.did_method, "TDW".into());
-    assert_eq!(did.did_type, DidType::Local);
 
     assert!(did.did.as_str().starts_with("did:tdw:"));
     assert!(

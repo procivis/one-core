@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use one_core::model::did::{DidType, ExactDidFilterColumn, KeyRole, SortableDidColumn};
-use one_core::service::did::dto::{DidListItemResponseDTO, GetDidListResponseDTO};
+use one_core::model::did::{ExactDidFilterColumn, KeyRole};
+use one_core::service::did::dto::{DidListItemResponseDTO, DidType, GetDidListResponseDTO};
 use one_dto_mapper::{From, Into, convert_inner};
 
 use super::common::SortDirection;
@@ -97,8 +97,7 @@ pub struct DidListBindingDTO {
     pub total_items: u64,
 }
 
-#[derive(Clone, Debug, Into, uniffi::Enum)]
-#[into(SortableDidColumn)]
+#[derive(Clone, Debug, uniffi::Enum)]
 #[uniffi(name = "SortableDidColumn")]
 pub enum SortableDidColumnBindingEnum {
     Name,

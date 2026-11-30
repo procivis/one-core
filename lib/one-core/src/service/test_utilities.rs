@@ -30,7 +30,7 @@ use crate::model::credential::{
 };
 use crate::model::credential_schema::{CredentialSchema, KeyStorageSecurity, WalletAttestation};
 use crate::model::credential_schema_format::CredentialSchemaFormat;
-use crate::model::did::{Did, DidType};
+use crate::model::did::Did;
 use crate::model::identifier::{Identifier, IdentifierData, IdentifierState};
 use crate::model::interaction::{Interaction, InteractionType};
 use crate::model::key::Key;
@@ -439,7 +439,6 @@ pub fn dummy_did() -> Did {
         last_modified: crate::clock::now_utc(),
         name: "John".to_string(),
         did: "did:example:123".parse().unwrap(),
-        did_type: DidType::Local,
         did_method: "INTERNAL".into(),
         keys: Default::default(),
         organisation: dummy_organisation(None).into(),

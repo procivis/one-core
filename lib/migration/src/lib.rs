@@ -378,7 +378,8 @@ impl MigratorTrait for Migrator {
             Box::new(migrations::m20261117_120000_proof_transport_nullable::Migration),
             Box::new(migrations::m20261123_120000_credential_state_reason::Migration),
             Box::new(migrations::m20261125_012747_remote_key_storage::Migration),
-            Box::new(migrations::m20261127_120000_revocation_list_formatted_list_blob::Migration)
+            Box::new(migrations::m20261127_120000_revocation_list_formatted_list_blob::Migration),
+            Box::new(migrations::m20261130_040615_remove_did_type::Migration),
         ]
     }
 }

@@ -39,6 +39,7 @@ async fn test_db_schema_identifier() {
             true,
             &index_columns,
         )
+        .index("index-Identifier-DidId-Unique", true, &["did_id"])
         .index(
             "index-Identifier-OrganisationId-CreatedDate-Id-DeletedAt",
             false,

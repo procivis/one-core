@@ -4,7 +4,7 @@ use std::str::FromStr;
 use assert2::let_assert;
 use one_core::model::claim_schema::ClaimSchema;
 use one_core::model::credential::{Credential, CredentialRole, CredentialStateEnum};
-use one_core::model::did::{DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::ecosystem::{EcosystemOutcomes, EcosystemTrustResult};
 use one_core::model::history::{HistoryAction, HistoryEntityType, HistoryMetadata};
 use one_core::model::identifier::IdentifierType;
@@ -93,7 +93,7 @@ async fn test_get_proof_success() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -200,7 +200,7 @@ async fn test_get_proof_detached_success() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -315,7 +315,7 @@ async fn test_get_proof_with_nested_claims() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -425,7 +425,7 @@ async fn test_get_proof_with_empty_array() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -620,7 +620,7 @@ async fn test_get_proof_with_array() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -758,7 +758,7 @@ async fn test_get_proof_with_nested_claims_and_root_field() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1060,7 +1060,7 @@ async fn test_get_proof_with_credentials(
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1226,7 +1226,7 @@ async fn test_get_proof_with_deleted_credential() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1326,7 +1326,7 @@ async fn test_get_proof_as_holder_success() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1403,7 +1403,7 @@ async fn test_get_proof_with_retain_date() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1536,7 +1536,7 @@ async fn test_get_proof_with_deleted_claims() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1788,7 +1788,7 @@ async fn test_get_proof_with_credentials_returns_profiles() {
             TestingIdentifierParams {
                 did: Some(did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

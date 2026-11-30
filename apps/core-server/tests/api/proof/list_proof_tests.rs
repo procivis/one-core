@@ -1,7 +1,8 @@
 use std::collections::HashSet;
+use std::str::FromStr;
 
 use one_core::model::credential_schema::CredentialSchema;
-use one_core::model::did::{Did, DidType, KeyRole, RelatedKey};
+use one_core::model::did::{KeyRole, RelatedKey};
 use one_core::model::identifier::{Identifier, IdentifierType};
 use one_core::model::interaction::InteractionType;
 use one_core::model::key::Key;
@@ -9,7 +10,7 @@ use one_core::model::organisation::Organisation;
 use one_core::model::proof::{ProofRole, ProofStateEnum};
 use one_core::model::proof_schema::ProofSchema;
 use rstest::rstest;
-use shared_types::ProofId;
+use shared_types::{DidValue, ProofId};
 use similar_asserts::assert_eq;
 use time::Duration;
 
@@ -54,7 +55,7 @@ async fn test_list_proof_success() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -131,7 +132,6 @@ async fn test_list_proof_success() {
 struct ProofListFixture {
     context: TestContext,
     organisation: Organisation,
-    verifier_did: Did,
     verifier_identifier: Identifier,
     verifier_key: Key,
     credential_schema: CredentialSchema,
@@ -166,9 +166,9 @@ impl ProofListFixture {
             .create(
                 &organisation,
                 TestingIdentifierParams {
-                    did: Some(verifier_did.clone()),
+                    did: Some(verifier_did),
                     r#type: Some(IdentifierType::Did),
-                    is_remote: Some(verifier_did.did_type == DidType::Remote),
+                    is_remote: Some(false),
                     ..Default::default()
                 },
             )
@@ -182,7 +182,6 @@ impl ProofListFixture {
         Self {
             context,
             organisation,
-            verifier_did,
             verifier_identifier,
             verifier_key,
             credential_schema,
@@ -343,6 +342,31 @@ async fn test_list_proofs_by_schema(#[case] filter: fn(&ProofSchema) -> ProofFil
 async fn test_list_proofs_by_verifiers() {
     let fixture = ProofListFixture::new().await;
     let schema = fixture.create_schema("proof-schema-name").await;
+
+    let did = fixture
+        .context
+        .db
+        .dids
+        .create(
+            fixture.organisation.clone(),
+            TestingDidParams {
+                keys: Some(vec![
+                    RelatedKey {
+                        role: KeyRole::AssertionMethod,
+                        key: fixture.verifier_key.to_owned(),
+                        reference: "1".to_string(),
+                    },
+                    RelatedKey {
+                        role: KeyRole::Authentication,
+                        key: fixture.verifier_key.to_owned(),
+                        reference: "1".to_string(),
+                    },
+                ]),
+                did: Some(DidValue::from_str("did:key:zDna2").unwrap()),
+                ..Default::default()
+            },
+        )
+        .await;
     let other_verifier = fixture
         .context
         .db
@@ -350,7 +374,7 @@ async fn test_list_proofs_by_verifiers() {
         .create(
             &fixture.organisation,
             TestingIdentifierParams {
-                did: Some(fixture.verifier_did.clone()),
+                did: Some(did),
                 r#type: Some(IdentifierType::Did),
                 ..Default::default()
             },
@@ -474,7 +498,7 @@ async fn test_list_proof_with_retain_date() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -681,7 +705,7 @@ async fn test_list_proofs_by_role() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -850,7 +874,7 @@ async fn test_list_proof_with_profile() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -1026,7 +1050,7 @@ async fn test_list_proofs_by_date() {
             TestingIdentifierParams {
                 did: Some(verifier_did.clone()),
                 r#type: Some(IdentifierType::Did),
-                is_remote: Some(verifier_did.did_type == DidType::Remote),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

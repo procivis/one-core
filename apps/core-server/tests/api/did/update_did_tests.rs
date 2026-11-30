@@ -1,4 +1,4 @@
-use one_core::model::did::DidType;
+use one_core::model::identifier::IdentifierType;
 use serde_json::Value;
 use similar_asserts::assert_eq;
 use uuid::Uuid;
@@ -19,6 +19,19 @@ async fn test_update_did_cannot_deactivate_did_key() {
             organisation.clone(),
             TestingDidParams {
                 did_method: Some("KEY".into()),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did.clone()),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )
@@ -77,7 +90,19 @@ async fn test_update_did_cannot_deactivate_remote_did_web() {
             organisation.clone(),
             TestingDidParams {
                 did_method: Some("WEB".into()),
-                did_type: Some(DidType::Remote),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did.clone()),
+                is_remote: Some(true),
                 ..Default::default()
             },
         )
@@ -102,6 +127,19 @@ async fn test_update_did_same_deactivated_status_as_requested() {
             TestingDidParams {
                 did_method: Some("WEB".into()),
                 deactivated: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    context
+        .db
+        .identifiers
+        .create(
+            &organisation,
+            TestingIdentifierParams {
+                r#type: Some(IdentifierType::Did),
+                did: Some(did.clone()),
+                is_remote: Some(false),
                 ..Default::default()
             },
         )

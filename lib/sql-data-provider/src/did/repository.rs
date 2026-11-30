@@ -1,18 +1,49 @@
 use autometrics::autometrics;
 use migration::supported_db_type::WithSupportedDbType;
 use one_core::model::common::LockType;
-use one_core::model::did::{Did, DidListQuery, GetDidList, RelatedKey, UpdateDidRequest};
+use one_core::model::did::{
+    Did, DidFilterValue, DidListQuery, GetDidList, RelatedKey, SortableDidColumn, UpdateDidRequest,
+};
 use one_core::repository::did_repository::DidRepository;
 use one_core::repository::error::{DataLayerError, EntityKind};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, Unchanged};
+use sea_orm::{
+    ColumnTrait, EntityTrait, JoinType, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
+    Select, Set, Unchanged,
+};
 use shared_types::{DidId, DidValue, OrganisationId};
 
 use super::DidProvider;
 use super::mapper::{did_from_model, did_hash};
 use crate::common::list_query_with_custom_model;
-use crate::entity::{did, key_did};
+use crate::entity::{did, identifier, key_did};
 use crate::list_query_generic::{SelectWithFilterJoin, SelectWithListQuery};
 use crate::mapper::{map_lock_type, to_data_layer_error, to_update_data_layer_error};
+
+/// The DID type is derived from `identifier.is_remote`, so the related identifier (via
+/// `identifier.did_id`) must be joined when filtering or sorting by type.
+fn with_identifier_join(
+    mut query: Select<did::Entity>,
+    query_params: &DidListQuery,
+) -> Select<did::Entity> {
+    let sorted_by_is_remote = query_params
+        .sorting
+        .as_ref()
+        .is_some_and(|sorting| sorting.column == SortableDidColumn::IsRemote);
+    let filtered_by_is_remote = query_params.filtering.as_ref().is_some_and(|filter| {
+        filter.contains(&|value| matches!(value, DidFilterValue::IsRemote(_)))
+    });
+
+    if sorted_by_is_remote || filtered_by_is_remote {
+        query = query.join(JoinType::LeftJoin, identifier::Relation::Did.def().rev());
+    }
+
+    if sorted_by_is_remote {
+        // With DISTINCT (key filters), Postgres and MySQL reject an ORDER BY column unless selected
+        query = query.column_as(identifier::Column::IsRemote, "identifier_is_remote");
+    }
+
+    query
+}
 
 #[autometrics]
 #[async_trait::async_trait]
@@ -74,8 +105,8 @@ impl DidRepository for DidProvider {
     }
 
     async fn get_did_list(&self, query_params: DidListQuery) -> Result<GetDidList, DataLayerError> {
-        let query = did::Entity::find()
-            .filter(did::Column::DeletedAt.is_null())
+        let query = did::Entity::find().filter(did::Column::DeletedAt.is_null());
+        let query = with_identifier_join(query, &query_params)
             .with_filter_join(&query_params)
             .with_list_query(&query_params, self.db.supported_db_type())
             .order_by_desc(did::Column::CreatedDate)

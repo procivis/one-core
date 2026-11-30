@@ -31,7 +31,7 @@ use crate::config::core_config::FormatType;
 use crate::model::claim_schema::ClaimSchema;
 use crate::model::credential_schema::CredentialSchema;
 use crate::model::credential_schema_format::CredentialSchemaFormat;
-use crate::model::did::{Did, DidType, KeyRole, RelatedKey};
+use crate::model::did::{Did, KeyRole, RelatedKey};
 use crate::model::identifier::{Identifier, IdentifierData};
 use crate::model::interaction::{Interaction, InteractionType};
 use crate::model::key::{Key, KeyStorage};
@@ -243,7 +243,6 @@ fn test_verifier_proof(format: CredentialFormat, verifier_key: Option<RelatedKey
                         last_modified: crate::clock::now_utc(),
                         name: "did".to_string(),
                         did: "did:example:123".parse().unwrap(),
-                        did_type: DidType::Local,
                         did_method: "KEY".into(),
                         deactivated: false,
                         keys: verifier_key

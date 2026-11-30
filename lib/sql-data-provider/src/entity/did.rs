@@ -1,4 +1,3 @@
-use one_core::model::did::DidType as ModelDidType;
 use one_dto_mapper::{From, Into};
 use sea_orm::entity::prelude::*;
 use serde::Deserialize;
@@ -17,8 +16,6 @@ pub struct Model {
     pub last_modified: OffsetDateTime,
     pub deleted_at: Option<OffsetDateTime>,
     pub name: String,
-    #[sea_orm(column_name = "type")]
-    pub type_field: DidType,
     pub method: DidMethodId,
     pub log: Option<String>,
     pub organisation_id: OrganisationId,
@@ -61,14 +58,3 @@ impl Related<super::key::Entity> for Entity {
 }
 
 impl ActiveModelBehavior for ActiveModel {}
-
-#[derive(Clone, Debug, Eq, PartialEq, EnumIter, DeriveActiveEnum, Into, From, Deserialize)]
-#[from(ModelDidType)]
-#[into(ModelDidType)]
-#[sea_orm(rs_type = "String", db_type = "String(StringLen::None)")]
-pub enum DidType {
-    #[sea_orm(string_value = "REMOTE")]
-    Remote,
-    #[sea_orm(string_value = "LOCAL")]
-    Local,
-}

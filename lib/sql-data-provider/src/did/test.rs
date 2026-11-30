@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use one_core::model::common::SortDirection;
 use one_core::model::did::{
-    Did, DidFilterValue, DidListQuery, DidType, KeyRole, RelatedKey, SortableDidColumn,
+    Did, DidFilterValue, DidListQuery, KeyRole, RelatedKey, SortableDidColumn,
 };
 use one_core::model::key::{Key, KeyStorage};
 use one_core::model::list_filter::{ListFilterCondition, StringMatch, StringMatchType};
@@ -15,7 +15,7 @@ use one_core::repository::key_repository::MockKeyRepository;
 use one_core::repository::organisation_repository::MockOrganisationRepository;
 use sea_orm::ActiveValue::NotSet;
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
-use shared_types::{DidId, DidValue, KeyId, OrganisationId};
+use shared_types::{DidId, DidValue, IdentifierId, KeyId, OrganisationId};
 use similar_asserts::assert_eq;
 use time::macros::datetime;
 use uuid::Uuid;
@@ -87,6 +87,7 @@ struct TestSetupWithDid {
     pub did_id: DidId,
     pub organisation: Organisation,
     pub key: Key,
+    pub db: sea_orm::DatabaseConnection,
 }
 
 async fn setup_with_did(repositories: Repositories) -> TestSetupWithDid {
@@ -122,6 +123,7 @@ async fn setup_with_did(repositories: Repositories) -> TestSetupWithDid {
         did_value,
         did_name: did_name.to_string(),
         key,
+        db,
     }
 }
 
@@ -359,7 +361,6 @@ async fn test_create_did() {
             name: "Name".to_string(),
             organisation: organisation.into(),
             did: "did:key:123".parse().unwrap(),
-            did_type: DidType::Local,
             created_date: get_dummy_date(),
             last_modified: get_dummy_date(),
             did_method: "KEY".into(),
@@ -410,7 +411,6 @@ async fn test_create_did_invalid_organisation() {
             name: "Name".to_string(),
             organisation: non_existing_organisation.into(),
             did: "did:key:123".parse().unwrap(),
-            did_type: DidType::Local,
             created_date: get_dummy_date(),
             last_modified: get_dummy_date(),
             did_method: "KEY".into(),
@@ -442,7 +442,6 @@ async fn test_get_did_by_value_existing_inside_organisation() {
     let content = result.unwrap().unwrap();
     assert_eq!(content.id, did_id);
     assert_eq!(content.did_method, "KEY".into());
-    assert_eq!(content.did_type, DidType::Local);
     assert_eq!(content.did, did_value);
     assert_eq!(content.name, did_name);
     assert_eq!(content.organisation.id(), organisation.id);
@@ -535,7 +534,6 @@ async fn test_get_did_existing() {
     let content = result.unwrap();
     assert_eq!(content.id, did_id);
     assert_eq!(content.did_method, "KEY".into());
-    assert_eq!(content.did_type, DidType::Local);
     assert_eq!(content.did, did_value);
     assert_eq!(content.name, did_name);
 
@@ -701,8 +699,20 @@ async fn test_get_did_list_filtering() {
         did_id,
         did_name,
         did_value,
+        organisation,
+        db,
         ..
     } = setup_with_did(Repositories::default()).await;
+    insert_identifier(
+        &db,
+        did_name.as_str(),
+        IdentifierId::new(),
+        Some(did_id),
+        organisation.id,
+        true,
+    )
+    .await
+    .unwrap();
 
     // not found
     let result = provider
@@ -784,6 +794,58 @@ async fn test_get_did_list_filtering() {
     assert!(result.is_ok());
     let response = result.unwrap();
     assert_eq!(1, response.values.len());
+
+    // filter by remote flag
+    let result = provider
+        .get_did_list(DidListQuery {
+            pagination: Some(ListPagination {
+                page: 0,
+                page_size: 2,
+            }),
+            filtering: Some(ListFilterCondition::Value(DidFilterValue::IsRemote(true))),
+            ..Default::default()
+        })
+        .await;
+    let response = result.unwrap();
+    assert_eq!(1, response.values.len());
+    assert_eq!(did_id, response.values[0].id);
+
+    let result = provider
+        .get_did_list(DidListQuery {
+            pagination: Some(ListPagination {
+                page: 0,
+                page_size: 2,
+            }),
+            filtering: Some(ListFilterCondition::Value(DidFilterValue::IsRemote(false))),
+            ..Default::default()
+        })
+        .await;
+    let response = result.unwrap();
+    assert_eq!(0, response.values.len());
+
+    // filter by remote flag combined with a key filter (DISTINCT) and sorted by type
+    let result = provider
+        .get_did_list(DidListQuery {
+            pagination: Some(ListPagination {
+                page: 0,
+                page_size: 2,
+            }),
+            sorting: Some(ListSorting {
+                column: SortableDidColumn::IsRemote,
+                direction: Some(SortDirection::Descending),
+            }),
+            filtering: Some(ListFilterCondition::And(vec![
+                ListFilterCondition::Value(DidFilterValue::IsRemote(true)),
+                ListFilterCondition::Value(DidFilterValue::KeyRoles(vec![KeyRole::Authentication])),
+            ])),
+            include_count: true,
+            ..Default::default()
+        })
+        .await;
+    let response = result.unwrap();
+    assert_eq!(1, response.total_items.unwrap());
+    assert_eq!(1, response.values.len());
+    assert_eq!(did_id, response.values[0].id);
 }
 
 #[tokio::test]
@@ -802,7 +864,6 @@ async fn test_get_did_list_sorting() {
         created_date: Set(datetime!(2023-02-01 21:00 +0)),
         last_modified: Set(get_dummy_date()),
         name: Set("a".to_owned()),
-        type_field: Set(did::DidType::Local),
         method: Set("KEY".into()),
         organisation_id: Set(organisation.id),
         deactivated: Set(false),
@@ -810,6 +871,16 @@ async fn test_get_did_list_sorting() {
         log: NotSet,
     }
     .insert(&db)
+    .await
+    .unwrap();
+    insert_identifier(
+        &db,
+        "a",
+        IdentifierId::new(),
+        Some(older_a_did.id),
+        organisation.id,
+        false,
+    )
     .await
     .unwrap();
 
@@ -820,7 +891,6 @@ async fn test_get_did_list_sorting() {
         created_date: Set(datetime!(2023-02-02 21:00 +0)),
         last_modified: Set(get_dummy_date()),
         name: Set("b".to_owned()),
-        type_field: Set(did::DidType::Local),
         method: Set("KEY".into()),
         organisation_id: Set(organisation.id),
         deactivated: Set(false),
@@ -828,6 +898,16 @@ async fn test_get_did_list_sorting() {
         log: NotSet,
     }
     .insert(&db)
+    .await
+    .unwrap();
+    insert_identifier(
+        &db,
+        "b",
+        IdentifierId::new(),
+        Some(newer_b_did.id),
+        organisation.id,
+        true,
+    )
     .await
     .unwrap();
 
@@ -958,6 +1038,26 @@ async fn test_get_did_list_sorting() {
     assert_eq!(2, response.values.len());
     assert_eq!(older_a_did.id, response.values[0].id);
 
+    // sort by IsRemote - default Ascending
+    let result = provider
+        .get_did_list(DidListQuery {
+            pagination: Some(ListPagination {
+                page: 0,
+                page_size: 2,
+            }),
+            sorting: Some(ListSorting {
+                column: SortableDidColumn::IsRemote,
+                direction: None,
+            }),
+            ..Default::default()
+        })
+        .await;
+    let response = result.unwrap();
+    assert_eq!(2, response.total_items.unwrap());
+    assert_eq!(1, response.total_pages.unwrap());
+    assert_eq!(2, response.values.len());
+    assert_eq!(older_a_did.id, response.values[0].id);
+
     // no sorting specified - default Descending by CreatedDate
     let result = provider
         .get_did_list(DidListQuery {
@@ -992,7 +1092,6 @@ async fn test_get_did_list_complex_filter_condition() {
         created_date: Set(datetime!(2023-02-01 21:00 +0)),
         last_modified: Set(get_dummy_date()),
         name: Set("a".to_owned()),
-        type_field: Set(did::DidType::Local),
         method: Set("KEY".into()),
         organisation_id: Set(organisation.id),
         deactivated: Set(false),
@@ -1010,7 +1109,6 @@ async fn test_get_did_list_complex_filter_condition() {
         created_date: Set(datetime!(2023-02-02 21:00 +0)),
         last_modified: Set(get_dummy_date()),
         name: Set("b".to_owned()),
-        type_field: Set(did::DidType::Local),
         method: Set("KEY".into()),
         organisation_id: Set(organisation.id),
         deactivated: Set(false),
