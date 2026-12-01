@@ -6,6 +6,8 @@ pub enum BackupServiceError {
     InvalidPath(String),
     #[error("Checksum mismatch")]
     ChecksumMismatch,
+    #[error("Backup entry `{name}` exceeds {max_size} bytes")]
+    FileTooLarge { name: &'static str, max_size: u64 },
 
     #[error("Hash error: `{0}`")]
     Hash(#[from] one_crypto::HasherError),
@@ -34,6 +36,7 @@ impl ErrorCodeMixin for BackupServiceError {
             Self::MappingError(_) => ErrorCode::BR_0047,
             Self::InvalidPath(_)
             | Self::ChecksumMismatch
+            | Self::FileTooLarge { .. }
             | Self::IO(_)
             | Self::Zip(_)
             | Self::SerdeJson(_)

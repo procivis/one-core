@@ -15,6 +15,9 @@ use crate::model::history::{
 const DB_FILE: &str = "database.sqlite3";
 const METADATA_FILE: &str = "metadata.json";
 
+const MAX_DB_FILE_SIZE: u64 = 250 * 1024 * 1024; // 250MiB
+const MAX_METADATA_FILE_SIZE: u64 = 64 * 1024; // 64KiB
+
 pub(super) fn hash_reader<T: Read + Seek>(reader: &mut T) -> Result<String, BackupServiceError> {
     let hash = SHA256::hash_reader(reader)?;
     let hash = hex::encode(hash);
@@ -65,14 +68,34 @@ pub(super) fn create_zip<T: Write + Seek>(
     Ok(writer)
 }
 
+/// Fails once the decompressed entry exceeds `max_size`, regardless of the size the archive declares
+fn extract_from_zip<T: Read + Seek>(
+    archive: &mut zip::ZipArchive<T>,
+    name: &'static str,
+    max_size: u64,
+    output: &mut impl Write,
+) -> Result<(), BackupServiceError> {
+    let entry = archive.by_name(name)?;
+    let copied = io::copy(&mut entry.take(max_size + 1), output)?;
+    if copied > max_size {
+        return Err(BackupServiceError::FileTooLarge { name, max_size });
+    }
+    Ok(())
+}
+
 pub(super) fn get_metadata_from_zip<T: Read + Seek>(
     zip_file: &mut T,
 ) -> Result<MetadataDTO, BackupServiceError> {
     let mut archive = zip::ZipArchive::new(zip_file)?;
 
-    let reader = archive.by_name(METADATA_FILE)?;
-
-    let metadata = serde_json::from_reader(reader)?;
+    let mut metadata = vec![];
+    extract_from_zip(
+        &mut archive,
+        METADATA_FILE,
+        MAX_METADATA_FILE_SIZE,
+        &mut metadata,
+    )?;
+    let metadata = serde_json::from_slice(&metadata)?;
 
     archive.into_inner().seek(SeekFrom::Start(0))?;
 
@@ -85,8 +108,7 @@ pub(super) fn load_db_from_zip<T: Read + Seek, K: Write + Seek>(
 ) -> Result<(), BackupServiceError> {
     let mut archive = zip::ZipArchive::new(zip_file)?;
 
-    let mut reader = archive.by_name(DB_FILE)?;
-    std::io::copy(&mut reader, output_file)?;
+    extract_from_zip(&mut archive, DB_FILE, MAX_DB_FILE_SIZE, output_file)?;
     output_file.seek(SeekFrom::Start(0))?;
 
     Ok(())
@@ -124,4 +146,45 @@ pub(super) fn dir_path_from_file_path<T: ?Sized + AsRef<OsStr>>(
             "Failed to find parent directory".to_string(),
         ))?
         .to_path_buf())
+}
+
+#[cfg(test)]
+mod test {
+    use std::assert_matches;
+
+    use similar_asserts::assert_eq;
+
+    use super::*;
+
+    fn zip_with_entry(name: &str, content: &[u8]) -> zip::ZipArchive<Cursor<Vec<u8>>> {
+        let mut writer = zip::ZipWriter::new(Cursor::new(vec![]));
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(content).unwrap();
+        zip::ZipArchive::new(writer.finish().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn test_extract_from_zip_within_limit() {
+        let mut archive = zip_with_entry(DB_FILE, &[0; 1024]);
+
+        let mut output = vec![];
+        extract_from_zip(&mut archive, DB_FILE, 1024, &mut output).unwrap();
+        assert_eq!(output, vec![0; 1024]);
+    }
+
+    #[test]
+    fn test_extract_from_zip_exceeding_limit() {
+        let mut archive = zip_with_entry(DB_FILE, &[0; 1025]);
+
+        let result = extract_from_zip(&mut archive, DB_FILE, 1024, &mut io::sink());
+        assert_matches!(
+            result,
+            Err(BackupServiceError::FileTooLarge {
+                name: DB_FILE,
+                max_size: 1024
+            })
+        );
+    }
 }
