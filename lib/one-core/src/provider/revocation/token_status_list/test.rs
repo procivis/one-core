@@ -20,6 +20,8 @@ use crate::service::test_utilities::{
     dummy_certificate, dummy_identifier, dummy_key, get_dummy_date,
 };
 
+const MAX_SIZE: usize = 1024;
+
 #[rstest]
 #[tokio::test]
 async fn test_format_status_list_with_deleted_issuer_certificate(
@@ -206,7 +208,9 @@ fn test_parse_token_status_list() {
     states.into_iter().for_each(|(index, expected)| {
         assert_eq!(
             expected,
-            RevocationListEntryState::from(extract_state_from_token(&subject, index).unwrap())
+            RevocationListEntryState::from(
+                extract_state_from_token(&subject, index, MAX_SIZE).unwrap()
+            )
         );
     });
 }
@@ -266,10 +270,33 @@ fn test_generate_and_parse_token_status_list() {
         assert_eq!(
             expected,
             RevocationListEntryState::from(
-                extract_state_from_token(&status_list_subject, index).unwrap()
+                extract_state_from_token(&status_list_subject, index, MAX_SIZE).unwrap()
             )
         );
     });
+}
+
+#[test]
+fn test_parse_token_status_list_index_beyond_max_size() {
+    // 16 bytes when decompressed
+    let token = generate_token(vec![(127, RevocationListEntryState::Revoked)], 1, 128).unwrap();
+    let subject = TokenStatusListSubject {
+        value: token,
+        bits: 1,
+    };
+
+    assert_eq!(
+        RevocationListEntryState::Revoked,
+        RevocationListEntryState::from(extract_state_from_token(&subject, 127, 16).unwrap())
+    );
+    assert_matches!(
+        extract_state_from_token(&subject, 127, 15),
+        Err(TokenError::IndexOutOfBounds { index: 127 })
+    );
+    assert_matches!(
+        extract_state_from_token(&subject, 1 << 62, usize::MAX),
+        Err(TokenError::IndexOutOfBounds { .. })
+    );
 }
 
 fn example_token_from_spec_with_bits_2() -> (
@@ -306,7 +333,9 @@ fn test_generate_and_parse_token_from_spec() {
     states.iter().for_each(|(index, expected)| {
         assert_eq!(
             *expected,
-            RevocationListEntryState::from(extract_state_from_token(&subject, *index).unwrap()),
+            RevocationListEntryState::from(
+                extract_state_from_token(&subject, *index, MAX_SIZE).unwrap()
+            ),
         );
     });
 
@@ -320,7 +349,7 @@ fn test_generate_and_parse_token_from_spec() {
         assert_eq!(
             expected,
             RevocationListEntryState::from(
-                extract_state_from_token(&token_subject, index).unwrap()
+                extract_state_from_token(&token_subject, index, MAX_SIZE).unwrap()
             )
         );
     });

@@ -25,7 +25,10 @@ use super::model::{
     RevocationState,
 };
 use super::status_list::{StatusListSizeParams, add_entry_to_status_list};
-use super::utils::{NewRevocationList, store_formatted_list, update_entries_state};
+use super::utils::{
+    NewRevocationList, default_max_decompressed_list_size, store_formatted_list,
+    update_entries_state,
+};
 use crate::config::core_config::{BlobStorageType, FormatType, RevocationType};
 use crate::error::{ContextWithErrorCode, ErrorCodeMixinExt};
 use crate::mapper::x509::{pem_chain_into_x5c, x5c_into_pem_chain};
@@ -100,6 +103,11 @@ struct Params {
 
     #[serde(flatten)]
     pub size: ListSizeParams,
+
+    /// Status lists being checked are decompressed up to this many bytes; entries beyond are
+    /// rejected as out of bounds
+    #[serde(default = "default_max_decompressed_list_size")]
+    pub max_decompressed_list_size: usize,
 }
 
 fn default_format() -> StatusListCredentialFormat {
@@ -310,8 +318,12 @@ impl RevocationMethod for TokenStatusList {
             .await?
         };
 
-        Ok(util::extract_state_from_token(&status_list, status.index)
-            .error_while("extracting token status")?)
+        Ok(util::extract_state_from_token(
+            &status_list,
+            status.index,
+            self.params.max_decompressed_list_size,
+        )
+        .error_while("extracting token status")?)
     }
 
     async fn add_issued_attestation<'a>(

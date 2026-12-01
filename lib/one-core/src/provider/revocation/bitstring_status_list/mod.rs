@@ -24,8 +24,8 @@ use super::model::{
 };
 use super::status_list::{StatusListSizeParams, add_entry_to_status_list};
 use super::utils::{
-    NewRevocationList, status_purpose_to_revocation_state, store_formatted_list,
-    update_entries_state,
+    NewRevocationList, default_max_decompressed_list_size, status_purpose_to_revocation_state,
+    store_formatted_list, update_entries_state,
 };
 use crate::config::core_config::{BlobStorageType, KeyAlgorithmType, RevocationType};
 use crate::error::ContextWithErrorCode;
@@ -82,6 +82,11 @@ struct Params {
 
     #[serde(flatten)]
     pub size: ListSizeParams,
+
+    /// Status lists being checked are decompressed up to this many bytes; entries beyond are
+    /// rejected as out of bounds
+    #[serde(default = "default_max_decompressed_list_size")]
+    pub max_decompressed_list_size: usize,
 }
 
 fn default_format() -> StatusListCredentialFormat {
@@ -614,8 +619,12 @@ impl BitstringStatusList {
                 "Missing encodedList in status credential".to_string(),
             ))?;
 
-        if util::extract_bitstring_index(encoded_list.to_owned(), list_index)
-            .error_while("extracting bitstring index")?
+        if util::extract_bitstring_index(
+            encoded_list.to_owned(),
+            list_index,
+            self.params.max_decompressed_list_size,
+        )
+        .error_while("extracting bitstring index")?
         {
             status_purpose_to_revocation_state(credential_status.status_purpose.as_ref())
         } else {

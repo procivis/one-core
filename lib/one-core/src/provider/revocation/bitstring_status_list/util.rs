@@ -3,13 +3,14 @@
 use bitvec::order::Msb0;
 use bitvec::view::BitView;
 use ct_codecs::{Base64UrlSafeNoPadding, Decoder, Encoder};
+use flate2::bufread::GzDecoder;
 use thiserror::Error;
 
 use crate::error::{ErrorCode, ErrorCodeMixin};
 use crate::provider::credential_formatter::model::W3CCredentialStatus;
 use crate::provider::revocation::error::RevocationError;
 use crate::provider::revocation::model::RevocationState;
-use crate::provider::revocation::utils::{gzip_compress, gzip_decompress};
+use crate::provider::revocation::utils::{gzip_compress, read_decompressed_byte};
 
 #[derive(Debug, Error)]
 pub(crate) enum BitstringError {
@@ -39,6 +40,7 @@ const GZIP_PREFIX: &str = "H4s";
 pub(crate) fn extract_bitstring_index(
     compressed_list: String,
     index: usize,
+    max_decompressed_size: usize,
 ) -> Result<bool, BitstringError> {
     let Some(compressed_list) = compressed_list.strip_prefix(MULTIBASE_PREFIX) else {
         return Err(BitstringError::InvalidPrefix(format!(
@@ -55,18 +57,15 @@ pub(crate) fn extract_bitstring_index(
     let compressed = Base64UrlSafeNoPadding::decode_to_vec(compressed_list, None)
         .map_err(BitstringError::Base64Decoding)?;
 
-    let bytes = gzip_decompress(compressed, index).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::UnexpectedEof {
-            BitstringError::IndexOutOfBounds { index }
-        } else {
-            BitstringError::Decompression(err)
-        }
-    })?;
+    let byte = read_decompressed_byte(
+        GzDecoder::new(&compressed[..]),
+        index / 8,
+        max_decompressed_size,
+    )
+    .map_err(BitstringError::Decompression)?
+    .ok_or(BitstringError::IndexOutOfBounds { index })?;
 
-    Ok(*bytes
-        .view_bits::<Msb0>()
-        .get(index)
-        .ok_or(BitstringError::IndexOutOfBounds { index })?)
+    Ok(byte.view_bits::<Msb0>()[index % 8])
 }
 
 pub(super) fn generate_bitstring(
@@ -162,6 +161,8 @@ mod test {
     const BITSTRING_ONE_REVOCATION_NEW: &str =
         "uH4sIAAAAAAAA_-3BIQEAAAACIKf5f5UzLEADAAAAAAAAAAAAAAAAAAAA5Gw3F1_NAEAAAA";
 
+    const MAX_SIZE: usize = 16 * 1024 * 1024;
+
     #[test]
     fn test_generate_bitstring() {
         assert_eq!(
@@ -189,34 +190,83 @@ mod test {
 
     #[test]
     fn test_extract_bitstring_index_success() {
-        assert!(!extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 0).unwrap());
-        assert!(extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 1).unwrap());
+        assert!(
+            !extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 0, MAX_SIZE).unwrap()
+        );
+        assert!(extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 1, MAX_SIZE).unwrap());
 
-        assert!(!extract_bitstring_index(BITSTRING_ONE_REVOCATION_NEW.to_owned(), 0).unwrap());
-        assert!(extract_bitstring_index(BITSTRING_ONE_REVOCATION_NEW.to_owned(), 1).unwrap());
+        assert!(
+            !extract_bitstring_index(BITSTRING_ONE_REVOCATION_NEW.to_owned(), 0, MAX_SIZE).unwrap()
+        );
+        assert!(
+            extract_bitstring_index(BITSTRING_ONE_REVOCATION_NEW.to_owned(), 1, MAX_SIZE).unwrap()
+        );
 
-        assert!(!extract_bitstring_index(BITSTRING_NO_REVOCATIONS.to_owned(), 0).unwrap());
-        assert!(!extract_bitstring_index(BITSTRING_NO_REVOCATIONS.to_owned(), 1).unwrap());
+        assert!(
+            !extract_bitstring_index(BITSTRING_NO_REVOCATIONS.to_owned(), 0, MAX_SIZE).unwrap()
+        );
+        assert!(
+            !extract_bitstring_index(BITSTRING_NO_REVOCATIONS.to_owned(), 1, MAX_SIZE).unwrap()
+        );
 
-        assert!(!extract_bitstring_index(BITSTRING_NO_REVOCATIONS_NEW.to_owned(), 0).unwrap());
-        assert!(!extract_bitstring_index(BITSTRING_NO_REVOCATIONS_NEW.to_owned(), 1).unwrap());
+        assert!(
+            !extract_bitstring_index(BITSTRING_NO_REVOCATIONS_NEW.to_owned(), 0, MAX_SIZE).unwrap()
+        );
+        assert!(
+            !extract_bitstring_index(BITSTRING_NO_REVOCATIONS_NEW.to_owned(), 1, MAX_SIZE).unwrap()
+        );
     }
 
     #[test]
     fn test_extract_bitstring_invalid_base64() {
-        let result = extract_bitstring_index("invalid".to_owned(), 1000000);
+        let result = extract_bitstring_index("invalid".to_owned(), 1000000, MAX_SIZE);
         assert_matches!(result, Err(BitstringError::InvalidPrefix(_)));
 
-        let result = extract_bitstring_index("uH4s3-3?10".to_owned(), 1000000);
+        let result = extract_bitstring_index("uH4s3-3?10".to_owned(), 1000000, MAX_SIZE);
         assert_matches!(result, Err(BitstringError::Base64Decoding(_)));
     }
 
     #[test]
     fn test_extract_bitstring_index_out_of_bounds() {
-        let result = extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 1000000);
+        let result =
+            extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 1000000, MAX_SIZE);
         assert_matches!(
             result,
             Err(BitstringError::IndexOutOfBounds { index: 1000000 })
+        );
+    }
+
+    #[test]
+    fn test_extract_bitstring_index_huge_index() {
+        let result =
+            extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 1 << 62, MAX_SIZE);
+        assert_matches!(
+            result,
+            Err(BitstringError::IndexOutOfBounds {
+                index: 4611686018427387904
+            })
+        );
+
+        // even without a configured limit, nothing is allocated based on the index
+        let result =
+            extract_bitstring_index(BITSTRING_ONE_REVOCATION.to_owned(), 1 << 62, usize::MAX);
+        assert_matches!(
+            result,
+            Err(BitstringError::IndexOutOfBounds {
+                index: 4611686018427387904
+            })
+        );
+    }
+
+    #[test]
+    fn test_extract_bitstring_index_beyond_max_size() {
+        // 16 bytes when decompressed
+        let list = generate_bitstring(vec![127], 128).unwrap();
+
+        assert!(extract_bitstring_index(list.clone(), 127, 16).unwrap());
+        assert_matches!(
+            extract_bitstring_index(list, 127, 15),
+            Err(BitstringError::IndexOutOfBounds { index: 127 })
         );
     }
 }

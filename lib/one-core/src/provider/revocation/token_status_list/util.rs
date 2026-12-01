@@ -1,6 +1,6 @@
 //! Utilities for Token Status List.
 
-use std::io::{BufReader, Read, Write};
+use std::io::Write;
 
 use bitvec::order::Msb0;
 use bitvec::view::BitView;
@@ -14,6 +14,7 @@ use crate::error::{ErrorCode, ErrorCodeMixin};
 use crate::model::revocation_list::RevocationListEntryState;
 use crate::provider::credential_formatter::jwt_formatter::model::TokenStatusListSubject;
 use crate::provider::revocation::model::RevocationState;
+use crate::provider::revocation::utils::read_decompressed_byte;
 
 #[derive(Debug, Error)]
 pub(super) enum TokenError {
@@ -44,6 +45,7 @@ impl ErrorCodeMixin for TokenError {
 pub(super) fn extract_state_from_token(
     status_list: &TokenStatusListSubject,
     index: usize,
+    max_decompressed_size: usize,
 ) -> Result<RevocationState, TokenError> {
     let entry_size = status_list.bits;
     if ![1, 2, 4, 8].contains(&entry_size) {
@@ -56,12 +58,13 @@ pub(super) fn extract_state_from_token(
     let compressed = Base64UrlSafeNoPadding::decode_to_vec(&status_list.value, Some(&[b'='; 4]))
         .map_err(TokenError::Base64Decoding)?;
 
-    let decoder = ZlibDecoder::new(&compressed[..]);
-    let target_byte = BufReader::new(decoder)
-        .bytes()
-        .nth(entry_bit_index / 8)
-        .ok_or(TokenError::IndexOutOfBounds { index })?
-        .map_err(TokenError::Decompression)?;
+    let target_byte = read_decompressed_byte(
+        ZlibDecoder::new(&compressed[..]),
+        entry_bit_index / 8,
+        max_decompressed_size,
+    )
+    .map_err(TokenError::Decompression)?
+    .ok_or(TokenError::IndexOutOfBounds { index })?;
 
     // entries are packed starting from the least significant bit and never span multiple bytes
     let entry_value = (target_byte >> (entry_bit_index % 8)) & (u8::MAX >> (8 - entry_size));

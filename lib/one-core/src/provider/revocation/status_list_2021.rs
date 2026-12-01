@@ -30,7 +30,9 @@ use crate::provider::revocation::model::{
     CredentialRevocationInfo, Operation, ReservedEntries, RevocationMethodCapabilities,
     RevocationState,
 };
-use crate::provider::revocation::utils::status_purpose_to_revocation_state;
+use crate::provider::revocation::utils::{
+    default_max_decompressed_list_size, status_purpose_to_revocation_state,
+};
 
 #[derive(Provider)]
 pub(crate) struct StatusList2021 {
@@ -196,8 +198,13 @@ impl StatusList2021 {
                 .await
                 .error_while("parsing status list")?;
 
-        if extract_bitstring_index(encoded_list, list_index)
-            .error_while("extracting bitstring index")?
+        // not configurable: this method has no config entry
+        if extract_bitstring_index(
+            encoded_list,
+            list_index,
+            default_max_decompressed_list_size(),
+        )
+        .error_while("extracting bitstring index")?
         {
             status_purpose_to_revocation_state(credential_status.status_purpose.as_ref())
         } else {

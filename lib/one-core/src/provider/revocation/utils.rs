@@ -1,6 +1,5 @@
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 
-use flate2::bufread::GzDecoder;
 use flate2::write::GzEncoder;
 use shared_types::RevocationListId;
 
@@ -21,11 +20,30 @@ pub(super) fn gzip_compress(input: Vec<u8>) -> Result<Vec<u8>, std::io::Error> {
     encoder.finish()
 }
 
-pub(super) fn gzip_decompress(input: Vec<u8>, index: usize) -> Result<Vec<u8>, std::io::Error> {
-    let mut decoder = GzDecoder::new(&input[..]);
-    let mut result: Vec<u8> = vec![0; index / 8 + 1];
-    decoder.read_exact(&mut result)?;
-    Ok(result)
+pub(super) fn default_max_decompressed_list_size() -> usize {
+    16 * 1024 * 1024 // 16MiB
+}
+
+/// Returns the byte at `byte_offset` of the decompressed list, or `None` if the list ends before.
+/// Anything beyond `max_decompressed_size` bytes is treated as the end of the list.
+pub(super) fn read_decompressed_byte(
+    decoder: impl Read,
+    byte_offset: usize,
+    max_decompressed_size: usize,
+) -> io::Result<Option<u8>> {
+    let mut decoder = decoder.take(max_decompressed_size as u64);
+    // streams can't seek: decompress and discard everything before the target byte
+    io::copy(
+        &mut (&mut decoder).take(byte_offset as u64),
+        &mut io::sink(),
+    )?;
+
+    let mut byte = [0u8];
+    match decoder.read_exact(&mut byte) {
+        Ok(()) => Ok(Some(byte[0])),
+        Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
 pub(super) fn status_purpose_to_revocation_state(
@@ -237,6 +255,23 @@ mod test {
     use crate::provider::blob_storage::MockBlobStorage;
     use crate::repository::revocation_list_repository::MockRevocationListRepository;
     use crate::service::test_utilities::dummy_identifier;
+
+    #[test]
+    fn test_read_decompressed_byte_stops_at_max_decompressed_size() {
+        // an endless stream, as produced by a zip bomb: reading must stop at the limit
+        assert_eq!(
+            read_decompressed_byte(io::repeat(1), 1023, 1024).unwrap(),
+            Some(1)
+        );
+        assert_eq!(
+            read_decompressed_byte(io::repeat(1), 1024, 1024).unwrap(),
+            None
+        );
+        assert_eq!(
+            read_decompressed_byte(io::repeat(1), usize::MAX, 1024).unwrap(),
+            None
+        );
+    }
 
     /// The blob id is derived from the list id, so it is known to both
     fn blob_id(list_id: RevocationListId) -> BlobId {

@@ -261,6 +261,7 @@ revocation:
         format: "JWT"
         capacity: 131072
         blockSize: 128
+        maxDecompressedListSize: 16777216 # 16MiB
   TOKENSTATUSLIST:
     display: "revocation.tokenList"
     order: 5
@@ -271,6 +272,7 @@ revocation:
         format: "JWT"
         capacity: 131072
         blockSize: 128
+        maxDecompressedListSize: 16777216 # 16MiB
   CRL:
     display: "revocation.crl"
     order: 6
@@ -289,6 +291,7 @@ revocation:
         operations: ["REVOKE"]
         capacity: 131072
         blockSize: 128
+        maxDecompressedListSize: 16777216 # 16MiB
 did:
   KEY:
     display: "did.key"
