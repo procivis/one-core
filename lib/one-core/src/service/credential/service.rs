@@ -613,7 +613,7 @@ impl CredentialService {
                 self.credential_validity_manager
                     .check_holder_credential_validity(credential_id, force_refresh)
                     .await
-                    .error_while("checking credential validity")?,
+                    .error_while(format!("checking credential `{credential_id}` validity"))?,
             );
         }
         Ok(convert_inner(result))

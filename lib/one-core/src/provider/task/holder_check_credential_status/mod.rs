@@ -77,10 +77,11 @@ impl Task for HolderCheckCredentialStatus {
             .error_while("getting certificates")?;
 
         for credential in credentials.values.iter() {
+            let credential_id = credential.common().id;
             self.credential_validity_manager
-                .check_holder_credential_validity(credential.common().id, params.force_refresh)
+                .check_holder_credential_validity(credential_id, params.force_refresh)
                 .await
-                .error_while("checking credential validity")?;
+                .error_while(format!("checking credential `{credential_id}` validity"))?;
         }
 
         let result = dto::HolderCheckCredentialStatusResultDTO {
