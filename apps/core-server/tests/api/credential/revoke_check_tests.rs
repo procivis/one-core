@@ -123,6 +123,13 @@ async fn test_revoke_check_failed_if_not_holder_role() {
         .credentials
         .revocation_check(issuer_credential.common().id, None)
         .await;
+    assert_eq!(issuer_revocation_check_response.status(), 200);
+    let resp = issuer_revocation_check_response.json_value().await;
+
+    resp[0]["credentialId"].assert_eq(&issuer_credential.common().id);
+    assert_eq!(resp[0]["status"], "ACCEPTED");
+    assert_eq!(resp[0]["success"], false);
+    assert!(resp[0]["reason"].is_string());
 
     let verifier_revocation_check_response = context
         .api
@@ -130,8 +137,13 @@ async fn test_revoke_check_failed_if_not_holder_role() {
         .revocation_check(verifier_credential.common().id, None)
         .await;
 
-    assert_eq!(issuer_revocation_check_response.status(), 400);
-    assert_eq!(verifier_revocation_check_response.status(), 400);
+    assert_eq!(verifier_revocation_check_response.status(), 200);
+    let resp = verifier_revocation_check_response.json_value().await;
+
+    resp[0]["credentialId"].assert_eq(&verifier_credential.common().id);
+    assert_eq!(resp[0]["status"], "ACCEPTED");
+    assert_eq!(resp[0]["success"], false);
+    assert!(resp[0]["reason"].is_string());
 }
 
 #[tokio::test]

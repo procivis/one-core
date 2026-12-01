@@ -950,7 +950,7 @@ impl CredentialValidityManager for CredentialValidityManagerImpl {
                 .error_while("validating credential")
                 .into());
         }
-        match &credential {
+        let result = match &credential {
             Credential::HolderSingle { .. } => {
                 self.check_holder_single_validity(&credential, force_refresh)
                     .await
@@ -967,7 +967,20 @@ impl CredentialValidityManager for CredentialValidityManagerImpl {
                 role: other.role(),
                 credential_id,
             }),
-        }
+        };
+
+        Ok(match result {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::warn!(%error, "Validity check failure, credential: {credential_id}");
+                CredentialValidityCheckResult {
+                    credential_id,
+                    status: credential.common().state,
+                    success: false,
+                    reason: Some(error.to_string()),
+                }
+            }
+        })
     }
 }
 

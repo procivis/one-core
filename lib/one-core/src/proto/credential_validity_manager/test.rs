@@ -1193,25 +1193,21 @@ async fn test_check_revocation_invalid_role() {
         ..Default::default()
     });
 
-    let issuer_revocation_check_resp = validity_manager
+    let result = validity_manager
         .check_holder_credential_validity(issuer_credential_id, false)
-        .await;
+        .await
+        .unwrap();
+    assert_eq!(result.credential_id, issuer_credential_id);
+    assert_eq!(result.success, false);
+    assert_eq!(result.status, CredentialStateEnum::Created);
 
-    let verifier_revocation_check_resp = validity_manager
+    let result = validity_manager
         .check_holder_credential_validity(verifier_credential_id, false)
-        .await;
-
-    assert!(issuer_revocation_check_resp.is_err());
-    assert_matches!(
-        issuer_revocation_check_resp.unwrap_err(),
-        Error::InvalidCredentialRole { .. }
-    );
-
-    assert!(verifier_revocation_check_resp.is_err());
-    assert_matches!(
-        verifier_revocation_check_resp.unwrap_err(),
-        Error::InvalidCredentialRole { .. }
-    );
+        .await
+        .unwrap();
+    assert_eq!(result.credential_id, verifier_credential_id);
+    assert_eq!(result.success, false);
+    assert_eq!(result.status, CredentialStateEnum::Created);
 }
 
 #[tokio::test]
