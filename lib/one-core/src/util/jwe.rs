@@ -62,6 +62,7 @@ pub(crate) async fn decrypt_jwe(
     jwe: &str,
     key: &Key,
     key_provider: &dyn KeyProvider,
+    max_decompressed_payload_size: u64,
 ) -> Result<Vec<u8>, NestedError> {
     let key_handle = key.handle(key_provider)?;
     let private_key = key_handle
@@ -69,7 +70,7 @@ pub(crate) async fn decrypt_jwe(
         .and_then(|key_agreement| key_agreement.private())
         .ok_or_else(|| JweError::NoKeyAgreement.error_while("selecting decryption key"))?;
 
-    decrypt_jwe_payload(jwe, private_key.as_ref())
+    decrypt_jwe_payload(jwe, private_key.as_ref(), max_decompressed_payload_size)
         .await
         .error_while("decrypting JWE")
 }
@@ -123,7 +124,7 @@ mod test {
     use standardized_types::jwk::PublicJwkEc;
 
     use super::*;
-    use crate::config::core_config::KeyAlgorithmType;
+    use crate::config::core_config::{JweConfig, KeyAlgorithmType};
     use crate::provider::key_algorithm::KeyAlgorithm;
     use crate::provider::key_algorithm::ecdsa::Ecdsa;
     use crate::provider::key_algorithm::eddsa::Eddsa;
@@ -181,9 +182,13 @@ mod test {
         assert_eq!(Some(b"apu".to_vec()), header.partyuinfo_data);
         assert_eq!(Some(b"apv".to_vec()), header.partyvinfo_data);
 
-        let decrypted = decrypt_jwe_payload(&jwe, recipient_agreement.private().unwrap().as_ref())
-            .await
-            .unwrap();
+        let decrypted = decrypt_jwe_payload(
+            &jwe,
+            recipient_agreement.private().unwrap().as_ref(),
+            JweConfig::default().max_decompressed_payload_size,
+        )
+        .await
+        .unwrap();
         assert_eq!(payload.to_vec(), decrypted);
     }
 

@@ -94,6 +94,8 @@ pub struct GlobalSettings {
     pub rehost_imported_schemas: bool,
     #[serde(default)]
     pub credential_schema: CredentialSchemaConfig,
+    #[serde(default)]
+    pub jwe: JweConfig,
 }
 
 fn default_en() -> String {
@@ -128,6 +130,21 @@ impl Default for CredentialSchemaConfig {
         Self {
             max_expiration_seconds: time::Duration::days(10 * 365),
             max_batch_size: default_max_batch_size(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct JweConfig {
+    /// Received JWEs with a compressed payload decompressing to more bytes are rejected
+    pub max_decompressed_payload_size: u64,
+}
+
+impl Default for JweConfig {
+    fn default() -> Self {
+        Self {
+            max_decompressed_payload_size: 10 * 1024 * 1024, // 10MiB
         }
     }
 }

@@ -7,6 +7,7 @@ use axum::http::header;
 use ct_codecs::{Base64UrlSafeNoPadding, Decoder};
 use futures::future::join_all;
 use maplit::hashmap;
+use one_core::config::core_config::JweConfig;
 use one_core::model::certificate::{Certificate, CertificateState};
 use one_core::model::credential::{
     CredentialFilterValue, CredentialStateEnum, CredentialType, UpdateCredentialRequest,
@@ -2429,6 +2430,7 @@ async fn test_post_issuer_credential_encrypted_request_and_response() {
     let payload = decrypt_jwe_payload(
         &response_jwe,
         wallet_key_agreement.private().unwrap().as_ref(),
+        JweConfig::default().max_decompressed_payload_size,
     )
     .await
     .unwrap();

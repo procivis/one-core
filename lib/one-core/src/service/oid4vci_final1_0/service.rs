@@ -635,12 +635,20 @@ impl OID4VCIFinal1_0Service {
                 OpenID4VCIError::InvalidEncryptionParameters
             })?;
 
-        let payload = decrypt_jwe(&jwe, &key.key, &*self.key_provider)
-            .await
-            .map_err(|error| {
-                tracing::info!("Failed decrypting credential request: {error}");
-                OpenID4VCIError::InvalidEncryptionParameters
-            })?;
+        let payload = decrypt_jwe(
+            &jwe,
+            &key.key,
+            &*self.key_provider,
+            self.config
+                .global_settings
+                .jwe
+                .max_decompressed_payload_size,
+        )
+        .await
+        .map_err(|error| {
+            tracing::info!("Failed decrypting credential request: {error}");
+            OpenID4VCIError::InvalidEncryptionParameters
+        })?;
 
         serde_json::from_slice(&payload).map_err(|error| {
             tracing::info!("Failed parsing decrypted credential request: {error}");

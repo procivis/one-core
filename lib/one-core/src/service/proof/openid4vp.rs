@@ -50,6 +50,10 @@ impl ProofService {
                     encrypted_response,
                     self.key_provider.as_ref(),
                     self.key_repository.as_ref(),
+                    self.config
+                        .global_settings
+                        .jwe
+                        .max_decompressed_payload_size,
                 )
                 .await
                 .error_while("decrypting response")?;

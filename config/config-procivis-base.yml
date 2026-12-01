@@ -762,6 +762,8 @@ globalSettings:
     maxRedirects: 3
     deniedHosts: []
     maxResponseSize: 10485760 # 10MiB
+  jwe:
+    maxDecompressedPayloadSize: 10485760 # 10MiB
   credentialSchema:
     maxExpirationSeconds: 315360000 # 10years
     maxBatchSize: 20

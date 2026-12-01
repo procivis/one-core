@@ -50,7 +50,7 @@ use super::service::{build_issuer_display, calculate_mandatory_claims, create_cr
 use super::validator::{TxCodeCheck, tx_code_check, validate_issued_credential_type};
 use crate::clock::now_utc;
 use crate::config::core_config::{
-    CoreConfig, Fields, FormatType, KeyAlgorithmType, KeySecurityLevelType,
+    CoreConfig, Fields, FormatType, JweConfig, KeyAlgorithmType, KeySecurityLevelType,
 };
 use crate::error::ErrorCodeMixinExt;
 use crate::mapper::credential::stored_credential_claims;
@@ -6636,9 +6636,13 @@ async fn test_holder_accept_credential_request_encryption() {
     );
 
     let jwe = String::from_utf8(credential_request.body.clone()).unwrap();
-    let decrypted = decrypt_jwe_payload(&jwe, issuer_key_agreement.private().unwrap().as_ref())
-        .await
-        .unwrap();
+    let decrypted = decrypt_jwe_payload(
+        &jwe,
+        issuer_key_agreement.private().unwrap().as_ref(),
+        JweConfig::default().max_decompressed_payload_size,
+    )
+    .await
+    .unwrap();
     let decrypted_request: CredentialRequest = serde_json::from_slice(&decrypted).unwrap();
     let_assert!(
         CredentialRequestIdentifier::CredentialConfigurationId(config_id) =
@@ -6807,9 +6811,12 @@ async fn test_holder_accept_credential_request_and_response_encryption_with_comp
         .and(path("/credential"))
         .respond_with(move |req: &wiremock::Request| {
             let jwe = String::from_utf8(req.body.clone()).unwrap();
-            let decrypted =
-                futures::executor::block_on(decrypt_jwe_payload(&jwe, issuer_private.as_ref()))
-                    .unwrap();
+            let decrypted = futures::executor::block_on(decrypt_jwe_payload(
+                &jwe,
+                issuer_private.as_ref(),
+                JweConfig::default().max_decompressed_payload_size,
+            ))
+            .unwrap();
             // Round-trip the request through decryption to prove it was encrypted
             // and compressed correctly.
             let request: CredentialRequest = serde_json::from_slice(&decrypted).unwrap();

@@ -1204,6 +1204,10 @@ impl OpenID4VCIFinal1_0 {
                         "private key not set".to_string(),
                     ))?
                     .as_ref(),
+                self.config
+                    .global_settings
+                    .jwe
+                    .max_decompressed_payload_size,
             )
             .await?;
             serde_json::from_slice(&decrypted)?

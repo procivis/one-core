@@ -329,12 +329,17 @@ pub trait PrivateKeyAgreementHandle: Send + Sync {
     ) -> Result<SecretSlice<u8>, EncryptionError>;
 }
 
+/// A compressed payload decompressing to more than `max_decompressed_payload_size` bytes is
+/// rejected.
 pub async fn decrypt_jwe_payload(
     jwe: &str,
     private_key_handle: &dyn PrivateKeyAgreementHandle,
+    max_decompressed_payload_size: u64,
 ) -> Result<Vec<u8>, EncryptionError> {
     let encrypted_jwe = EncryptedJWE::from_str(jwe)?;
-    encrypted_jwe.decrypt(private_key_handle).await
+    encrypted_jwe
+        .decrypt(private_key_handle, max_decompressed_payload_size)
+        .await
 }
 
 struct EncryptedJWE {
@@ -349,6 +354,7 @@ impl EncryptedJWE {
     async fn decrypt(
         &self,
         private_key_handle: &dyn PrivateKeyAgreementHandle,
+        max_decompressed_payload_size: u64,
     ) -> Result<Vec<u8>, EncryptionError> {
         let header: JweHeader<PublicJwk> = serde_json::from_slice(&self.protected_header)
             .map_err(|e| EncryptionError::Crypto(format!("Failed to parse JWE header: {e}")))?;
@@ -410,11 +416,18 @@ impl EncryptedJWE {
         };
 
         let decompressed = if let Some(compression) = header.compression_alg {
-            let mut decoder = match compression {
+            let decoder = match compression {
                 CompressionAlgorithm::DEF => DeflateDecoder::new(&*decrypted),
             };
             let mut buf = vec![];
-            decoder.read_to_end(&mut buf)?;
+            decoder
+                .take(max_decompressed_payload_size.saturating_add(1))
+                .read_to_end(&mut buf)?;
+            if buf.len() as u64 > max_decompressed_payload_size {
+                return Err(EncryptionError::Crypto(format!(
+                    "Decompressed JWE payload exceeds {max_decompressed_payload_size} bytes"
+                )));
+            }
             buf
         } else {
             decrypted
@@ -560,6 +573,8 @@ mod test {
     use crate::signer::ed25519::Ed25519Signer;
     use crate::signer::p256::P256Signer;
 
+    const MAX_SIZE: u64 = 1024;
+
     const PRIVATE_JWK_EC: &str = r#"{"kty":"EC","crv":"P-256","x":"KRJIXU-pyEcHURRRQ54jTh9PTTmBYog57rQD1uCsvwo","y":"d31DZcRSqaxAUGBt70HB7uCZdufA6uKdL6BvAzUhbJU","d":"81vofgUlDnb6OUF-WPhH8p1T_mo_F2H9XZvaTvtEZHk"}"#;
     const PRIVATE_JWK_ED25519: &str = r#"{"kty":"OKP","crv":"Ed25519","x":"0yErlKcMCx5DG6zmgoUnnFvLBEQuuYWQSYILwV2O9TM","d":"IM92LwWowNDr7OHXEYwuZ1uVm71ihELJda3i50doJ53TISuUpwwLHkMbrOaChSecW8sERC65hZBJggvBXY71Mw"}"#;
 
@@ -629,7 +644,7 @@ mod test {
         assert_eq!(expected_header, extracted_header);
 
         let decrypted_payload_bytes =
-            decrypt_jwe_payload(jwe, &wrap_p256_private_key(PRIVATE_JWK_EC))
+            decrypt_jwe_payload(jwe, &wrap_p256_private_key(PRIVATE_JWK_EC), MAX_SIZE)
                 .await
                 .unwrap();
         assert_eq!(
@@ -652,10 +667,13 @@ mod test {
         let extracted_header = extract_jwe_header(jwe).unwrap();
         assert_eq!(expected_header, extracted_header);
 
-        let decrypted_payload_bytes =
-            decrypt_jwe_payload(jwe, &wrap_ed25519_private_key(PRIVATE_JWK_ED25519))
-                .await
-                .unwrap();
+        let decrypted_payload_bytes = decrypt_jwe_payload(
+            jwe,
+            &wrap_ed25519_private_key(PRIVATE_JWK_ED25519),
+            MAX_SIZE,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             Base64UrlSafeNoPadding::encode_to_string(decrypted_payload_bytes).unwrap(),
             expected_payload
@@ -698,7 +716,7 @@ mod test {
         assert_eq!(header, extracted_header);
 
         let decrypted_payload_bytes =
-            decrypt_jwe_payload(&jwe, &wrap_p256_private_key(PRIVATE_JWK_EC))
+            decrypt_jwe_payload(&jwe, &wrap_p256_private_key(PRIVATE_JWK_EC), MAX_SIZE)
                 .await
                 .unwrap();
         assert_eq!(payload.as_slice(), decrypted_payload_bytes);
@@ -739,10 +757,13 @@ mod test {
         let extracted_header = extract_jwe_header(&jwe).unwrap();
         assert_eq!(header, extracted_header);
 
-        let decrypted_payload_bytes =
-            decrypt_jwe_payload(&jwe, &wrap_ed25519_private_key(PRIVATE_JWK_ED25519))
-                .await
-                .unwrap();
+        let decrypted_payload_bytes = decrypt_jwe_payload(
+            &jwe,
+            &wrap_ed25519_private_key(PRIVATE_JWK_ED25519),
+            MAX_SIZE,
+        )
+        .await
+        .unwrap();
         assert_eq!(payload.as_slice(), decrypted_payload_bytes);
     }
 
@@ -788,11 +809,63 @@ mod test {
         let extracted_header = extract_jwe_header(&jwe).unwrap();
         assert_eq!(header, extracted_header);
 
-        let decrypted_payload_bytes =
-            decrypt_jwe_payload(&jwe, &wrap_ed25519_private_key(PRIVATE_JWK_ED25519))
-                .await
-                .unwrap();
+        let decrypted_payload_bytes = decrypt_jwe_payload(
+            &jwe,
+            &wrap_ed25519_private_key(PRIVATE_JWK_ED25519),
+            MAX_SIZE,
+        )
+        .await
+        .unwrap();
         assert_eq!(payload.as_slice(), decrypted_payload_bytes);
+    }
+
+    async fn compressed_round_trip(payload_size: usize) -> Result<Vec<u8>, EncryptionError> {
+        let header = Header {
+            key_id: None,
+            zip: Some(CompressionAlgorithm::DEF),
+            partyuinfo_data: None,
+            partyvinfo_data: None,
+        };
+        // shared secret and ephemeral key matching PRIVATE_JWK_EC, see test_jwe_round_trip_ec
+        let shared_secret = SecretSlice::from(vec![
+            185, 127, 8, 220, 210, 43, 60, 110, 151, 231, 212, 11, 160, 247, 208, 50, 2, 70, 29,
+            59, 74, 15, 220, 210, 56, 58, 108, 68, 29, 73, 222, 66,
+        ]);
+        let remote_jwk = PublicJwk::Ec(PublicJwkEc {
+            alg: None,
+            r#use: None,
+            kid: None,
+            crv: "P-256".to_string(),
+            x: "Fo4TzyDJOu5SGMnJx0en6u1EmRkUWCwvhS3BOA8UOqo".to_string(),
+            y: Some("J9BMexfC9wE_3-E5Z-EbDFUKEIMwBOBReKT9bEx2KdU".to_string()),
+        });
+
+        let jwe = build_jwe(
+            &vec![0; payload_size],
+            header,
+            shared_secret,
+            remote_jwk,
+            A256GCM,
+        )
+        .unwrap();
+        decrypt_jwe_payload(&jwe, &wrap_p256_private_key(PRIVATE_JWK_EC), MAX_SIZE).await
+    }
+
+    #[tokio::test]
+    async fn test_decrypt_compressed_payload_within_limit() {
+        assert_eq!(
+            compressed_round_trip(MAX_SIZE as usize).await.unwrap(),
+            vec![0; MAX_SIZE as usize]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_decrypt_compressed_payload_exceeding_limit() {
+        let result = compressed_round_trip(MAX_SIZE as usize + 1).await;
+        assert!(
+            matches!(result, Err(EncryptionError::Crypto(ref message)) if message.contains("exceeds")),
+            "{result:?}"
+        );
     }
 
     /// Test case: https://datatracker.ietf.org/doc/html/rfc7518#appendix-B.1

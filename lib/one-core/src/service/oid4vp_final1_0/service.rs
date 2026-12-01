@@ -472,6 +472,10 @@ impl OID4VPFinal1_0Service {
                     response,
                     self.key_provider.as_ref(),
                     self.key_repository.as_ref(),
+                    self.config
+                        .global_settings
+                        .jwe
+                        .max_decompressed_payload_size,
                 )
                 .await?;
 
@@ -539,6 +543,7 @@ pub(crate) async fn decrypt_response(
     response: EncryptedResponse,
     key_provider: &dyn KeyProvider,
     key_repository: &dyn KeyRepository,
+    max_decompressed_payload_size: u64,
 ) -> Result<DecryptedResponse, OID4VPFinal1_0ServiceError> {
     let jwe = response.response;
     let jwe_header = extract_jwe_header(&jwe).map_err(|err| {
@@ -567,13 +572,18 @@ pub(crate) async fn decrypt_response(
             error => error.error_while("getting key").into(),
         })?;
 
-    let payload = decrypt_jwe(&jwe, &encryption_key, key_provider)
-        .await
-        .map_err(|err| {
-            OID4VPFinal1_0ServiceError::ValidationError(format!(
-                "Failed decrypting JWE payload: {err:#}"
-            ))
-        })?;
+    let payload = decrypt_jwe(
+        &jwe,
+        &encryption_key,
+        key_provider,
+        max_decompressed_payload_size,
+    )
+    .await
+    .map_err(|err| {
+        OID4VPFinal1_0ServiceError::ValidationError(format!(
+            "Failed decrypting JWE payload: {err:#}"
+        ))
+    })?;
 
     let payload = JwePayload::try_from_json(&payload).map_err(|err| {
         OID4VPFinal1_0ServiceError::ValidationError(format!(
